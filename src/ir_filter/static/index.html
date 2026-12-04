@@ -541,7 +541,11 @@ function loadFromToolCalls(calls) {
     state.sensors = meta.sensors; state.polymers = polys;
     $("#model").textContent = `LLM: ${meta.model}`;
     for (const s of meta.sensors) $("#sensor").insertAdjacentHTML("beforeend", `<option value="${esc(s.key)}">${esc(s.label)} (${s.low_um}–${s.high_um} µm)</option>`);
-    for (const p of polys) $("#polySel").insertAdjacentHTML("beforeend", `<option value="${esc(p.polymer_id)}">${esc(p.name)}</option>`);
+    const groups = [["calibrated_transmission", "Calibrated (from n,k)"], ["relative_proxy", "Ranking only (thickness unknown)"]];
+    for (const [conf, label] of groups) {
+      const opts = polys.filter((p) => p.confidence === conf).map((p) => `<option value="${esc(p.polymer_id)}">${esc(p.name)}</option>`).join("");
+      if (opts) $("#polySel").insertAdjacentHTML("beforeend", `<optgroup label="${label}">${opts}</optgroup>`);
+    }
     showPolyInfo();
   } catch (e) { $("#specErr").textContent = "Could not reach the server: " + e.message; }
 })();

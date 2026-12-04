@@ -81,3 +81,18 @@ def test_tool_schemas_have_no_refs():
 def test_flat_tool_finds_long_pass():
     out = tools.screen_single_polymers([[0.85, 1.0]], [[0.45, 0.68]])
     assert out["candidates"][0]["ids"] == ["SYN-LP1"] and out["any_passed"]
+
+
+def test_comma_decimal_rows_with_inf():
+    from ir_filter.ingest.open_ftir import _comma_decimal_row
+    out = _comma_decimal_row("1051,2077,0,1963,-Inf,-0,0361,2")
+    assert out[:2] == [1051.2077, 0.1963] and np.isnan(out[2]) and out[3:] == [-0.0361, 2.0]
+
+
+def test_robust_median_drops_blank_replicates():
+    from ir_filter.ingest.open_ftir import robust_median
+    x = np.linspace(0, 1, 50)
+    good = [100 - 40 * np.exp(-((x - 0.5) / 0.05) ** 2) + np.random.default_rng(i).normal(0, 0.5, 50) for i in range(20)]
+    blank = [np.full(50, 101.0) + np.random.default_rng(99 + i).normal(0, 0.5, 50) for i in range(15)]
+    med, used = robust_median(np.array(good + blank))
+    assert used == 20 and med.min() < 65

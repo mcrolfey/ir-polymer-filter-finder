@@ -12,7 +12,7 @@ from .. import tools
 INSTRUCTIONS = """Polymer IR filter screening. All numbers must come from these tools.
 Workflow: parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> inspect_polymer_spectrum for the top picks.
-Only use the bands the user asked for. Describe data sources with each candidate's data_basis.
+Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
 
 mcp = MCPServer("ir-filter", instructions=INSTRUCTIONS)
@@ -44,6 +44,12 @@ def evaluate_stacked_filters(pass_bands_um: list[list[float]], stop_bands_um: li
         thicknesses_mm: list[float] | None = None, top_k: int = 5) -> dict:
     """Rank two-sheet stacks when no single polymer meets the spec. Bands are [[low_um, high_um], ...] in microns; T values are 0-1."""
     return tools.evaluate_stacked_filters(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm, top_k)
+
+
+@mcp.tool()
+def find_polymers(query: str = "") -> dict:
+    """Find library materials by name (e.g. 'polypropylene', 'PMMA', 'kapton'); returns exact polymer_ids."""
+    return tools.find_polymers(query)
 
 
 @mcp.tool()

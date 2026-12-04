@@ -14,9 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ir_filter.ingest.nk import read_refractiveindex  # noqa: E402
+from ir_filter.ingest.open_ftir import read_ftir_plastics, read_penso  # noqa: E402
 from ir_filter.store import Library  # noqa: E402
 
 RAW = ROOT / "data" / "raw" / "refractiveindex"
+FTIR_PLASTICS = ROOT / "data" / "raw" / "ftir_plastics" / "extracted" / "FTIR-PLASTIC-c4" / "FTIR_PLASTIC_c4.csv"
+PENSO = ROOT / "data" / "raw" / "penso_ftir" / "extracted"
 OUT = ROOT / "data" / "processed" / "library"
 
 # polymer_id, name, family, [files...], extra flags
@@ -60,6 +63,26 @@ def main() -> int:
         lib.add(s)
         lo, hi = s.coverage_um
         print(f"{pid:22s} {lo:6.3f}-{hi:6.2f} um  n={s.refractive_index}")
+    # Optional uncalibrated sets (scripts/fetch_ftir_datasets.py): ranking-only entries.
+    extra = []
+    if FTIR_PLASTICS.exists():
+        extra += read_ftir_plastics(FTIR_PLASTICS, "FTIR-Plastics, Zenodo doi:10.5281/zenodo.10736650 (CC-BY 4.0)")
+    else:
+        print("(FTIR-Plastics not downloaded: skipped)")
+    penso_root = next(PENSO.glob("*FTIR_Spectra*"), None) if PENSO.exists() else None
+    if penso_root:
+        spectra, skipped = read_penso(penso_root, "M. Penso FTIR_Spectra, Zenodo doi:10.5281/zenodo.19355069 (CC-BY 4.0)")
+        extra += spectra
+        for msg in skipped:
+            print(f"(Penso skipped {msg})")
+    else:
+        print("(Penso FTIR_Spectra not downloaded: skipped)")
+    for s in extra:
+        lib.add(s)
+        lo, hi = s.coverage_um
+        print(f"{s.polymer_id:22s} {lo:6.3f}-{hi:6.2f} um  ranking only")
+    if (OUT / "index.sqlite").exists():
+        (OUT / "index.sqlite").unlink()  # rebuild from scratch so removed entries don't linger
     OUT.mkdir(parents=True, exist_ok=True)
     lib.save(OUT)
     print(f"saved {len(lib)} spectra to {OUT}")

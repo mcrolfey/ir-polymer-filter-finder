@@ -6,6 +6,7 @@ carries the polymer IDs and a confidence tier so answers can be checked.
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -95,6 +96,11 @@ _FLAG_TEXT = {
     "nir_only": "data covers 0.25-2.5 um only (no mid-IR)",
     "atr_approximate": "ATR spectrum: relative ranking only, not real transmittance",
     "synthetic": "SYNTHETIC test data, not a real material",
+    "uncalibrated_thickness": "measured spectrum with unknown sample thickness: RANKING ONLY, the %T shown is a relative proxy, not a real transmittance",
+    "consumer_plastic": "real consumer product, grade and additives unknown",
+    "mid_ir_only": "data covers 2.5-25 um only",
+    "nir_reflectance_like": "portable NIR FTIR, 1.05-2.58 um, baseline-referenced absorbance",
+    "pigmented_or_opaque": "coloured and/or opaque product: pigments/fillers dominate, scattering likely",
 }
 
 
@@ -102,6 +108,8 @@ _FLAG_SHORT = {
     "nk_derived": "from n,k", "neat_polymer": "neat resin", "coarse_ir_sampling_above_2um": "coarse IR",
     "ir_only": "IR only", "nir_only": "UV-NIR only", "atr_approximate": "ATR proxy", "synthetic": "SYNTHETIC",
     "interpolated_gap_0.43_0.48um": "gap 430-480 nm",
+    "uncalibrated_thickness": "ranking only", "consumer_plastic": "consumer product",
+    "mid_ir_only": "mid-IR only", "nir_reflectance_like": "NIR 1.05-2.6 um", "pigmented_or_opaque": "pigmented/opaque",
 }
 
 
@@ -149,9 +157,35 @@ def evaluate_stacked_filters(pass_bands_um=None, stop_bands_um=None, min_pass_T=
     return stack_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm), top_k)
 
 
+_ALIASES = {"pp": "polypropylene", "pe": "polyethylene", "hdpe": "polyethylene", "ldpe": "polyethylene",
+            "pmma": "pmma acrylic", "pc": "polycarbonate", "ps": "polystyrene", "pet": "pet polyester",
+            "pvc": "pvc vinyl", "pei": "polyetherimide ultem", "pdms": "pdms silicone", "kapton": "kapton polyimide",
+            "eva": "eva", "acrylic": "pmma acrylic", "silicone": "pdms silicone", "ultem": "polyetherimide"}
+
+
+def find_polymers(query: str = "") -> dict:
+    """Library entries whose id/name/family match every word of `query` (empty = all), calibrated first."""
+    words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w]
+    out = []
+    for s in get_library().all():
+        hay = f"{s.polymer_id} {s.name} {s.family}".lower()
+        hay += " " + " ".join(v for k, v in _ALIASES.items() if re.search(rf"{k}", hay))
+        if all(any(w in hay for w in [word, _ALIASES.get(word, word)]) for word in words):
+            out.append({"polymer_id": s.polymer_id, "name": s.name,
+                        "coverage_um": [round(x, 3) for x in s.coverage_um],
+                        "confidence": "calibrated_transmission" if s.calibrated else "relative_proxy"})
+    out.sort(key=lambda d: d["confidence"] != "calibrated_transmission")
+    return {"query": query, "count": len(out), "polymers": out}
+
+
 def inspect_polymer_spectrum(polymer_id: str, thickness_mm: float = 1.0, n_features: int = 8) -> dict:
     """Metadata, caveats and strongest absorption features (local maxima of absorbance)."""
-    s = get_library().get(polymer_id)
+    try:
+        s = get_library().get(polymer_id)
+    except KeyError:
+        guess = find_polymers(re.sub(r"[-_]", " ", polymer_id).split()[0] if polymer_id else "")["polymers"][:8]
+        return {"error": f"Unknown polymer_id {polymer_id!r}. Use an exact id from a tool result or find_polymers.",
+                "did_you_mean": [g["polymer_id"] for g in guess]}
     A = s.absorbance
     peaks = np.where((A[1:-1] > A[:-2]) & (A[1:-1] >= A[2:]))[0] + 1
     peaks = peaks[np.argsort(A[peaks])[::-1][:n_features]]
@@ -173,6 +207,7 @@ def inspect_polymer_spectrum(polymer_id: str, thickness_mm: float = 1.0, n_featu
 
 
 TOOLS = {
+    "find_polymers": find_polymers,
     "parse_filter_request": parse_filter_request,
     "check_sensor": check_sensor,
     "screen_single_polymers": screen_single_polymers,

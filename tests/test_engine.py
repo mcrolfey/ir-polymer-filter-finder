@@ -126,3 +126,10 @@ def test_partial_coverage_ranks_below_full_coverage():
     part = Spectrum("PART", "part", np.linspace(0.9, 2.0, 200), np.zeros(200), "transmission", ref_thickness_mm=1)
     spec = FilterSpec(pass_bands=[PassBand(low_um=0.8, high_um=1.2, min_mean_T=0.5)], thicknesses_mm=[1.0])
     assert [r.ids[0] for r in screen_single([part, full], spec)] == ["FULL", "PART"]
+
+
+def test_relative_proxy_never_meets_spec():
+    s = Spectrum("ATR", "atr", WL, np.zeros_like(WL), MeasurementMode.atr_ftir)
+    spec = FilterSpec(pass_bands=[PassBand(low_um=1.0, high_um=2.0, min_mean_T=0.5)], thicknesses_mm=[1.0])
+    r = screen_single([s], spec)[0]
+    assert all(b.passed for b in r.bands) and not r.passed_all

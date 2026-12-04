@@ -71,7 +71,9 @@ def _evaluate(tr: Transmission, spec: FilterSpec, specs: list[Spectrum], thickne
     return CandidateResult(
         ids=[s.polymer_id for s in specs], names=[s.name for s in specs], thicknesses_mm=thicknesses,
         confidence=tr.confidence, score=_score(bands, spec, tr.confidence),
-        passed_all=all(b.passed for b in bands), bands=bands, flags=flags,
+        # Relative proxies (unknown thickness) can rank but never certify a numeric spec.
+        passed_all=all(b.passed for b in bands) and tr.confidence is Confidence.calibrated_transmission,
+        bands=bands, flags=flags,
     )
 
 

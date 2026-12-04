@@ -24,6 +24,8 @@ Rules:
 - Only use the bands the user asked for. Never add stop or pass bands of your own.
 - Each candidate's best thickness is chosen from thicknesses_tested_mm; report it as such.
 - Describe the data source using each candidate's data_basis text, not your own assumptions.
+- Never invent a polymer_id. Use ids exactly as returned by a tool; to look a material up by name, call find_polymers.
+- confidence 'relative_proxy' = ranking only (unknown thickness): never present its T values as real transmittance.
 - A band note starting with PARTIAL means data only covers part of the band: say so.
 - If no single polymer passes, call evaluate_stacked_filters.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
@@ -58,6 +60,8 @@ TOOL_SCHEMAS = [
         _SPEC_PROPS, ["pass_bands_um"]),
     _fn("evaluate_stacked_filters", "Rank two-sheet stacks against the spec.",
         _SPEC_PROPS, ["pass_bands_um"]),
+    _fn("find_polymers", "Find library materials by name, e.g. 'polypropylene', 'PMMA', 'kapton'. Returns exact polymer_ids.",
+        {"query": {"type": "string"}}, ["query"]),
     _fn("inspect_polymer_spectrum", "Details and absorption features for one polymer.",
         {"polymer_id": {"type": "string"}, "thickness_mm": {"type": "number"}}, ["polymer_id"]),
 ]
@@ -84,7 +88,7 @@ def unsupported_numbers(answer: str, tool_outputs: list[str], tol: float = 0.011
     return bad
 
 
-def run(user_prompt: str, max_steps: int = 8, log_dir: str | Path = "logs", repair: bool = True) -> dict:
+def run(user_prompt: str, max_steps: int = 10, log_dir: str | Path = "logs", repair: bool = True) -> dict:
     from openai import OpenAI  # optional dependency
 
     client = OpenAI(base_url=os.environ.get("IRFF_BASE_URL", "http://localhost:1234/v1"),
