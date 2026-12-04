@@ -1,0 +1,56 @@
+"""MCP server (stdio). Load in LM Studio, Claude Desktop or Claude Code.
+
+LM Studio: Program → Install → Edit mcp.json, then add:
+  "ir-filter": {"command": "<venv>/Scripts/irff-mcp.exe", "env": {"IRFF_LIBRARY": "<path or omit for demo>"}}
+"""
+from __future__ import annotations
+
+from mcp.server.mcpserver import MCPServer
+
+from .. import tools
+from ..engine.models import FilterSpec
+
+INSTRUCTIONS = """Polymer IR filter screening. All numbers must come from these tools.
+Workflow: parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
+-> if none pass, evaluate_stacked_filters -> inspect_polymer_spectrum for the top picks.
+Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
+
+mcp = MCPServer("ir-filter", instructions=INSTRUCTIONS)
+
+
+@mcp.tool()
+def parse_filter_request(text: str) -> dict:
+    """Extract bands (converted to µm), detector type and open questions from the user's request."""
+    return tools.parse_filter_request(text)
+
+
+@mcp.tool()
+def check_sensor(sensor: str, bands_um: list[list[float]]) -> dict:
+    """Check whether [low, high] µm bands fall inside a detector's spectral response."""
+    return tools.check_sensor(sensor, bands_um)
+
+
+@mcp.tool()
+def screen_single_polymers(spec: FilterSpec, top_k: int = 10) -> dict:
+    """Rank single polymer sheets (best thickness each) against pass/stop bands."""
+    return tools.screen_single_polymers(spec.model_dump(), top_k)
+
+
+@mcp.tool()
+def evaluate_stacked_filters(spec: FilterSpec, top_k: int = 10) -> dict:
+    """Rank two-sheet stacks when no single polymer meets the spec."""
+    return tools.evaluate_stacked_filters(spec.model_dump(), top_k)
+
+
+@mcp.tool()
+def inspect_polymer_spectrum(polymer_id: str, thickness_mm: float = 1.0) -> dict:
+    """Metadata, caveats, absorption features and a coarse T curve for one polymer."""
+    return tools.inspect_polymer_spectrum(polymer_id, thickness_mm)
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

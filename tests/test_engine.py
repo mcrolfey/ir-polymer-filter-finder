@@ -1,0 +1,115 @@
+import numpy as np
+import pytest
+
+from ir_filter.engine.models import Confidence, FilterSpec, MeasurementMode, PassBand, Spectrum, StopBand
+from ir_filter.engine.optics import A_SATURATION, fresnel_R, sheet_transmission, stack
+from ir_filter.engine.scoring import band_metrics, screen_single, screen_stacks
+from ir_filter.engine.sensors import check_bands, guess_sensor
+from ir_filter.engine.units import band_to_um, find_bands, from_um, to_um
+from ir_filter.ingest.synthetic import demo_library
+
+WL = np.linspace(0.4, 25, 3000)
+
+
+def flat(A, d=1.0, mode=MeasurementMode.transmission, pid="X"):
+    return Spectrum(pid, pid, WL, np.full_like(WL, A), mode, ref_thickness_mm=d)
+
+
+# --- units -------------------------------------------------------------------
+def test_unit_round_trips():
+    assert to_um(1000, "cm-1") == pytest.approx(10.0)
+    assert to_um(850, "nm") == pytest.approx(0.85)
+    assert from_um(to_um(2345.6, "cm⁻¹"), "cm-1") == pytest.approx(2345.6)
+    assert band_to_um(4000, 2000, "cm-1") == pytest.approx((2.5, 5.0))
+
+
+def test_find_bands_mixed_units():
+    assert find_bands("pass 850-950 nm, block 4000 to 2500 cm-1 and 8–14 µm") == [
+        pytest.approx((0.85, 0.95)), pytest.approx((2.5, 4.0)), pytest.approx((8.0, 14.0))]
+
+
+def test_zero_wavenumber_rejected():
+    with pytest.raises(ValueError):
+        to_um(0, "cm-1")
+
+
+# --- optics ------------------------------------------------------------------
+@pytest.mark.parametrize("fresnel", [True, False])
+def test_beer_lambert_identity_at_reference_thickness(fresnel):
+    A = 0.3 + 0.5 * np.sin(WL) ** 2
+    s = Spectrum("S", "S", WL, A, "transmission", ref_thickness_mm=2.0)
+    tr = sheet_transmission(s, 2.0, include_fresnel=fresnel)
+    assert np.allclose(tr.T, 10 ** -A)
+
+
+def test_fresnel_removed_before_scaling():
+    loss = (1 - fresnel_R(1.5)) ** 2
+    A_int = 0.5
+    s = flat(A_int - np.log10(loss), d=1.0)  # measured = internal + reflection
+    T2 = sheet_transmission(s, 2.0).T
+    assert np.allclose(T2, loss * 10 ** (-2 * A_int))
+    # Naive scaling (no Fresnel) would over-attenuate:
+    assert sheet_transmission(s, 2.0, include_fresnel=False).T[0] < T2[0]
+
+
+def test_saturation_thinner_is_unknown_thicker_is_bound():
+    s = flat(A_SATURATION + 0.5)
+    assert np.isnan(sheet_transmission(s, 0.5).T).all()
+    assert (sheet_transmission(s, 2.0).T < 1e-3).all()
+
+
+def test_zero_thickness_rejected():
+    with pytest.raises(ValueError):
+        sheet_transmission(flat(0.1), 0.0)
+
+
+def test_atr_is_relative_proxy():
+    s = flat(0.2, mode=MeasurementMode.atr_ftir)
+    assert "atr_approximate" in s.flags
+    assert sheet_transmission(s, 1.0).confidence is Confidence.relative_proxy
+
+
+def test_stack_multiplies():
+    a, b = sheet_transmission(flat(0.3), 1.0), sheet_transmission(flat(0.2), 1.0)
+    assert np.allclose(stack([a, b]).T, a.T * b.T)
+
+
+# --- scoring -----------------------------------------------------------------
+def test_band_outside_coverage_reports_no_data():
+    s = Spectrum("S", "S", np.linspace(2.5, 25, 100), np.zeros(100), "transmission", ref_thickness_mm=1)
+    r = band_metrics(sheet_transmission(s, 1.0), PassBand(low_um=0.8, high_um=1.0))
+    assert r.mean_T is None and not r.passed and r.coverage == 0
+
+
+def test_spec_validation():
+    with pytest.raises(ValueError):
+        FilterSpec()
+    with pytest.raises(ValueError):
+        PassBand(low_um=1.0, high_um=0.9)
+
+
+NIR_SPEC = FilterSpec(pass_bands=[PassBand(low_um=0.85, high_um=1.0, min_mean_T=0.7)],
+                      stop_bands=[StopBand(low_um=0.45, high_um=0.68, max_mean_T=0.01)],
+                      allow_relative_proxy=False)
+
+
+def test_single_screen_finds_long_pass():
+    top = screen_single(demo_library(), NIR_SPEC)[0]
+    assert top.ids == ["SYN-LP1"] and top.passed_all
+
+
+def test_narrow_band_needs_stack():
+    spec = FilterSpec(pass_bands=[PassBand(low_um=0.85, high_um=1.0, min_mean_T=0.6)],
+                      stop_bands=[StopBand(low_um=0.45, high_um=0.68, max_mean_T=0.01),
+                                  StopBand(low_um=1.3, high_um=2.5, max_mean_T=0.01)],
+                      allow_relative_proxy=False)
+    assert not any(r.passed_all for r in screen_single(demo_library(), spec))
+    top = screen_stacks(demo_library(), spec)[0]
+    assert top.passed_all and set(top.ids) == {"SYN-LP1", "SYN-SP1"}
+
+
+# --- sensors -----------------------------------------------------------------
+def test_sensor_mismatch_flagged_with_alternatives():
+    r = check_bands(guess_sensor("standard silicon CMOS camera"), [(3.0, 5.0)])
+    assert not r["all_compatible"]
+    assert "mwir_insb" in r["bands"][0]["alternative_sensors"]

@@ -1,0 +1,74 @@
+import json
+
+import numpy as np
+import pytest
+
+from ir_filter import tools
+from ir_filter.agent import unsupported_numbers
+from ir_filter.ingest.csv_reader import read_csv
+from ir_filter.ingest.jcamp import read_jcamp
+from ir_filter.ingest.synthetic import demo_library
+from ir_filter.store import Library
+
+JDX = """##TITLE=Test PE film
+##JCAMP-DX=4.24
+##DATA TYPE=INFRARED SPECTRUM
+##XUNITS=1/CM
+##YUNITS=TRANSMITTANCE
+##XFACTOR=1.0
+##YFACTOR=0.01
+##FIRSTX=4000
+##LASTX=3000
+##NPOINTS=6
+##XYDATA=(X++(Y..Y))
+4000 90 80 70
+3400 60 50 40
+##END=
+"""
+
+
+def test_jcamp_xydata(tmp_path):
+    p = tmp_path / "pe.jdx"
+    p.write_text(JDX)
+    s = read_jcamp(p, ref_thickness_mm=0.1)
+    assert s.name == "Test PE film"
+    assert s.wavelength_um[0] == pytest.approx(2.5) and s.wavelength_um[-1] == pytest.approx(1e4 / 3000)
+    assert s.absorbance[0] == pytest.approx(-np.log10(0.9))  # 4000 cm-1 = shortest λ
+    assert np.all(np.diff(s.wavelength_um) > 0)
+
+
+def test_csv_percent_transmittance(tmp_path):
+    p = tmp_path / "x.csv"
+    p.write_text("nm,%T\n900,50\n800,10\n")
+    s = read_csv(p, polymer_id="X", name="X", xunits="nm", yunits="%T", mode="transmission")
+    assert list(s.wavelength_um) == [0.8, 0.9]
+    assert s.absorbance[1] == pytest.approx(-np.log10(0.5))
+
+
+def test_store_round_trip(tmp_path):
+    lib = Library(demo_library())
+    lib.save(tmp_path)
+    back = Library.load(tmp_path)
+    assert len(back) == len(lib)
+    a, b = lib.get("SYN-ATR"), back.get("SYN-ATR")
+    assert np.allclose(a.absorbance, b.absorbance) and b.flags == a.flags
+
+
+def test_parse_request_flags_mismatch():
+    r = tools.parse_filter_request("I need to pass 3-5 um with my silicon CMOS camera, 2 mm sheet")
+    assert r["sensor"] == "silicon_no_ir_cut"
+    assert r["sensor_check"]["all_compatible"] is False
+
+
+def test_tools_are_json_serialisable():
+    spec = {"pass_bands": [{"low_um": 0.85, "high_um": 1.0}], "stop_bands": [{"low_um": 0.45, "high_um": 0.68}],
+            "sensor": "silicon_no_ir_cut"}
+    for out in (tools.screen_single_polymers(spec), tools.evaluate_stacked_filters(spec, top_k=3),
+                tools.inspect_polymer_spectrum("SYN-LP1")):
+        json.dumps(out, allow_nan=False)
+
+
+def test_unsupported_number_guard():
+    outs = [json.dumps({"mean_T": 0.8731, "thickness_mm": 2.0})]
+    assert unsupported_numbers("Use 2.0 mm; mean T is 87.3%.", outs) == []
+    assert unsupported_numbers("Mean T is 95%.", outs) == ["95"]
