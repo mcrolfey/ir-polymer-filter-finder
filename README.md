@@ -20,7 +20,7 @@ python -m venv .venv; .venv\Scripts\pip install -e ".[all]"; .venv\Scripts\pytes
 .venv\Scripts\python scripts\build_library.py
 ```
 19 spectra from the [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database)
-(CC0): PMMA (4), PC, PS (2), PET, PVC, PEI, PDMS (5), PE, Kapton polyimide (0.48-20 um),
+(CC0): PMMA (4), PC, PS (2), PET, PVC, PEI, PDMS (5), PE, Kapton polyimide (0.02-20 um; 0.43-0.48 um interpolated),
 and two EVA encapsulants (EVASKY S87 UV-transmitting, S88 UV-blocking; 0.25-2.5 um). Transmission is computed from the measured
 extinction coefficient k (alpha = 4*pi*k/lambda), so it is calibrated at **any** thickness, not just a
 reference one. Most sets cover 0.4-20 um (Zhang et al., Appl. Opt. 59, 2337 (2020); JQSRT 252, 107063 (2020)).

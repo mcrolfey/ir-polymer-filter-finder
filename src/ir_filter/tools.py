@@ -91,6 +91,7 @@ _FLAG_TEXT = {
     "neat_polymer": "unpigmented, unfilled resin; commercial sheet additives/UV stabilisers not included",
     "coarse_ir_sampling_above_2um": "IR data sampled at ~0.04 um above 2 um, so narrow absorption peaks are smoothed",
     "ir_only": "no data below ~1.3-2.5 um",
+    "interpolated_gap_0.43_0.48um": "no measurement between 0.43 and 0.48 um; values there are interpolated across the absorption edge",
     "nir_only": "data covers 0.25-2.5 um only (no mid-IR)",
     "atr_approximate": "ATR spectrum: relative ranking only, not real transmittance",
     "synthetic": "SYNTHETIC test data, not a real material",

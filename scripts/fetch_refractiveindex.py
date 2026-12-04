@@ -36,6 +36,7 @@ DATASETS = [
     ("PE_David.yml", "organic/(C2H4)n - polyethylene/nk/David.yml"),
     ("Kapton_French.yml", "other/commercial polymers/Kapton/nk/French.yml"),
     ("Kapton_Zhang.yml", "other/commercial polymers/Kapton/nk/Zhang.yml"),
+    ("Kapton_Arakawa.yml", "other/commercial polymers/Kapton/nk/Arakawa.yml"),
     ("EVA_EVASKY-S87_Vogt.yml", "other/commercial polymers/EVASKY S87/nk/Vogt.yml"),
     ("EVA_EVASKY-S88_Vogt.yml", "other/commercial polymers/EVASKY S88/nk/Vogt.yml"),
 ]
