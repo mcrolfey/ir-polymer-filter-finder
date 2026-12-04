@@ -129,3 +129,18 @@ def test_current_spec_roundtrip(tmp_path, monkeypatch):
     assert _with_spec("hi", {"pass_bands_um": [], "stop_bands_um": []}) == "hi"
     tools.save_current_spec({"pass_bands_um": [], "stop_bands_um": []})
     assert "no pass or stop bands" in tools.get_current_filter_spec()["note"]
+
+
+def test_spec_report_facts_are_deterministic():
+    from ir_filter import tools
+    from ir_filter.agent import _assemble, build_fact_sheet
+    a = dict(pass_bands_um=[[0.85, 0.95]], stop_bands_um=[[0.4, 0.7]], min_pass_T=0.7, max_stop_T=0.01,
+             sensor=None, thicknesses_mm=[0.5, 1, 2])
+    single, stacks = tools.screen_single_polymers(**a, top_k=5), tools.evaluate_stacked_filters(**a, top_k=5)
+    facts, table, verdict = build_fact_sheet(a, None, single, stacks)
+    assert facts.startswith("VERDICT:") and "S1." in facts and "K1." in facts
+    assert table.count("\n") >= 2 and table.startswith("| # | Option")
+    assert ("Meets the spec" in verdict) == bool(single["any_passed"] or stacks["any_passed"])
+    out = _assemble(verdict, table, "## Verdict\nwrong\n## Why\n- because\n## Your question\nNone.\n## Caveats\n- c")
+    assert out.count("## Verdict") == 1 and "wrong" not in out and "Your question" not in out
+    assert out.index("## Best options") < out.index("## Why")

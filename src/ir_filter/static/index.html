@@ -88,12 +88,15 @@ tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .basis { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 /* chat */
-#answer { margin-top: 12px; font-size: 13.5px; max-height: 520px; overflow: auto; }
-#answer table { margin: 8px 0; font-size: 12.5px; }
-#answer h1, #answer h2, #answer h3 { font-size: 14px; margin: 12px 0 4px; text-transform: none; letter-spacing: 0; color: var(--text-primary); }
-#answer p { margin: 6px 0; }
-#answer ul, #answer ol { margin: 4px 0; padding-left: 20px; }
-#answer code { background: var(--surface-2); padding: 0 4px; border-radius: 4px; font-size: 12px; }
+.llm-out { margin-top: 12px; font-size: 13.5px; max-height: 520px; overflow: auto; }
+.llm-out table { margin: 8px 0; font-size: 12.5px; }
+.llm-out h1, .llm-out h2, .llm-out h3 { font-size: 14px; margin: 12px 0 4px; text-transform: none; letter-spacing: 0; color: var(--text-primary); }
+.llm-out p { margin: 6px 0; }
+.llm-out ul, .llm-out ol { margin: 4px 0; padding-left: 20px; }
+.llm-out code { background: var(--surface-2); padding: 0 4px; border-radius: 4px; font-size: 12px; }
+.llm-ask { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.llm-ask textarea { width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid var(--border);
+                    background: var(--surface-1); border-radius: 6px; padding: 6px 8px; margin-top: 4px; }
 .flag { border-left: 3px solid var(--warn); padding: 4px 8px; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
 .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -117,7 +120,7 @@ tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
         <button class="primary" id="askBtn" style="flex:0 0 auto">Ask</button>
         <span class="hint" style="margin:0">Uses the local LLM; its last search is loaded into the form below.</span>
       </div>
-      <div id="answer"></div>
+      <div id="answer" class="llm-out"></div>
     </section>
 
     <section class="card" id="specCard">
@@ -159,6 +162,16 @@ tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
         <button class="primary" id="runBtn" style="flex:0 0 auto; margin-left:auto">Run screening</button>
       </div>
       <div id="specErr" class="err"></div>
+
+      <div class="llm-ask">
+        <label for="llmNote">Ask the LLM about this spec <span class="hint">(optional notes: use, budget, temperature, questions)</span></label>
+        <textarea id="llmNote" rows="2" placeholder="e.g. Outdoor camera housing; which option is easiest to buy? Is 2 mm Kapton practical?"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" id="askLlmBtn" style="flex:0 0 auto">Ask LLM</button>
+          <span class="hint" style="margin:0">The engine screens your spec first; the LLM explains the exact results.</span>
+        </div>
+        <div id="specAnswer" class="llm-out"></div>
+      </div>
     </section>
 
     <section class="card">
@@ -538,6 +551,36 @@ async function ask() {
   } finally { btn.disabled = false; }
 }
 $("#askBtn").onclick = ask;
+
+/* ---------- Ask LLM about the form spec ---------- */
+async function askSpec() {
+  const out = $("#specAnswer");
+  let spec;
+  try {
+    spec = {
+      pass_bands_um: readBands("pass"), stop_bands_um: readBands("stop"),
+      min_pass_T: +$("#minPass").value / 100, max_stop_T: +$("#maxStop").value / 100,
+      sensor: $("#sensor").value || null, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
+    };
+    if (!spec.pass_bands_um.length && !spec.stop_bands_um.length) throw new Error("Add at least one pass or stop band first.");
+  } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const btn = $("#askLlmBtn"); btn.disabled = true;
+  out.innerHTML = '<div class="hint"><span class="spinner"></span>Screening, then writing the report — a local 9B model takes about a minute…</div>';
+  try {
+    const r = await api("/api/ask_spec", { ...spec, question: $("#llmNote").value });
+    let html = md(r.answer || "(no answer)");
+    if (r.unsupported_numbers && r.unsupported_numbers.length)
+      html += `<div class="flag">Numbers not found in the screening results: ${esc(r.unsupported_numbers.join(", "))}. Treat them with caution.</div>`;
+    out.innerHTML = html;
+    runScreen();  // results table and chart for the same spec
+  } catch (e) {
+    out.innerHTML = `<div class="err">${esc(e.message)}
+
+Is LM Studio's server running with the model loaded? Run screening works without the LLM.</div>`;
+  } finally { btn.disabled = false; }
+}
+$("#askLlmBtn").onclick = askSpec;
+$("#llmNote").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) askSpec(); });
 $("#prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask(); });
 
 function loadFromToolCalls(calls) {

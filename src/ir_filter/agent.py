@@ -99,26 +99,25 @@ def _with_spec(prompt: str, ui_spec: dict | None) -> str:
             f"does not give other bands: {json.dumps({k: ui_spec.get(k) for k in tools._SPEC_KEYS})}]")
 
 
-def run(user_prompt: str, max_steps: int = 10, log_dir: str | Path = "logs", repair: bool = True,
-        ui_spec: dict | None = None) -> dict:
+def _client():
     from openai import OpenAI  # optional dependency
+    return (OpenAI(base_url=os.environ.get("IRFF_BASE_URL", "http://localhost:1234/v1"),
+                   api_key=os.environ.get("IRFF_API_KEY", "lm-studio")),
+            os.environ.get("IRFF_MODEL", DEFAULT_MODEL))
 
-    client = OpenAI(base_url=os.environ.get("IRFF_BASE_URL", "http://localhost:1234/v1"),
-                    api_key=os.environ.get("IRFF_API_KEY", "lm-studio"))
-    model = os.environ.get("IRFF_MODEL", DEFAULT_MODEL)
-    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT},
-                            {"role": "user", "content": _with_spec(user_prompt, ui_spec)}]
-    outputs: list[str] = []
-    calls: list[dict] = []
-    answer = ""
-    repaired_from: list[str] = []
+
+def _loop(messages: list[dict], outputs: list[str], calls: list[dict], grounding: list[str],
+          max_steps: int, repair: bool) -> tuple[str, list[str], str]:
+    """Tool-calling loop with one repair pass for numbers not found in tool output."""
+    client, model = _client()
+    answer, repaired_from = "", []
     for step in range(max_steps + 1):
         resp = client.chat.completions.create(model=model, messages=messages, tools=TOOL_SCHEMAS, temperature=0)
         msg = resp.choices[0].message
         messages.append(msg.model_dump(exclude_none=True))
         if not msg.tool_calls:
             answer = msg.content or ""
-            flagged = unsupported_numbers(answer, outputs + [user_prompt])
+            flagged = unsupported_numbers(answer, outputs + grounding)
             # One repair pass: small models sometimes add plausible-sounding numbers from memory.
             if flagged and repair and not repaired_from and step < max_steps:
                 repaired_from = flagged
@@ -138,14 +137,212 @@ def run(user_prompt: str, max_steps: int = 10, log_dir: str | Path = "logs", rep
             outputs.append(out)
             calls.append({"tool": tc.function.name, "args": tc.function.arguments})
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": out})
+    return answer, repaired_from, model
 
-    flagged = unsupported_numbers(answer, outputs + [user_prompt])
-    record = {"ts": time.time(), "model": model, "prompt": user_prompt, "tool_calls": calls,
-              "answer": answer, "unsupported_numbers": flagged, "repaired_numbers": repaired_from}
+
+def _log(record: dict, log_dir: str | Path) -> dict:
     Path(log_dir).mkdir(exist_ok=True)
     with open(Path(log_dir) / "agent.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
     return record
+
+
+def run(user_prompt: str, max_steps: int = 10, log_dir: str | Path = "logs", repair: bool = True,
+        ui_spec: dict | None = None) -> dict:
+    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT},
+                            {"role": "user", "content": _with_spec(user_prompt, ui_spec)}]
+    outputs: list[str] = []
+    calls: list[dict] = []
+    answer, repaired_from, model = _loop(messages, outputs, calls, [user_prompt], max_steps, repair)
+    flagged = unsupported_numbers(answer, outputs + [user_prompt])
+    return _log({"ts": time.time(), "model": model, "prompt": user_prompt, "tool_calls": calls,
+                 "answer": answer, "unsupported_numbers": flagged, "repaired_numbers": repaired_from}, log_dir)
+
+
+# ------------------------------------------------------------------ spec report (form -> LLM)
+# Small local models reason badly over raw JSON, so the engine pre-computes everything that needs
+# arithmetic (pass/fail margins, the comparison table, trade-offs) and the LLM only explains it.
+REPORT_PROMPT = """You are an optical-materials engineer writing a short filter-selection report for a user
+who filled in a filter specification form. The screening engine has already been run. You are given a FACT
+SHEET with every number you may use. The comparison table is inserted by the software; do not write one.
+
+Hard rules:
+- Every number you write must appear in the FACT SHEET. Never compute, round to new values, or estimate.
+- Use material names exactly as in the FACT SHEET. Never invent materials, bands, data or additives.
+- Only candidates marked MEETS SPEC meet the spec. If none do, say so plainly in the first sentence.
+- Candidates marked RANKING ONLY have unknown thickness: never quote their T as real transmittance.
+- Physics you may rely on: a thicker sheet absorbs more, so T falls in EVERY band at once. Thinner sheets
+  never block better. Stacking two sheets multiplies their transmittances, so a stack blocks better than either
+  sheet but also passes less.
+- Do not suggest other detectors, coatings, pigments or materials that are not in the FACT SHEET.
+- The VERDICT at the top of the FACT SHEET is final and is shown to the user above your text. Agree with it;
+  never recommend a different option as the best one. Always name options by their code (S1, K1, ...) and
+  full name, exactly as in the FACT SHEET, and only quote numbers listed under that same code.
+- You know nothing about cost, availability, weathering, UV or chemical resistance beyond the FACT SHEET.
+  If the user asks about those, say they must be checked on the supplier datasheet; do not guess.
+- If the FACT SHEET reports a detector problem, lead the Verdict with it.
+
+Write exactly these Markdown sections, concise, no preamble, no table, no Verdict section:
+## Why
+2-4 bullets explaining what limits the leaders, quoting the margins from the FACT SHEET.
+## How to get closer to the spec
+2-4 bullets. For the two most promising options, state what the user would have to accept, copied from its
+'to use this option you would have to accept' line. Then use the TRADE-OFFS lines. Do not give generic advice.
+## Your question
+Only if the user asked something: answer it in 1-3 bullets from the FACT SHEET, or say what must be checked.
+## Caveats
+3-5 short bullets: the data basis of the best option (from the FACT SHEET), haze/scattering, temperature limits,
+grade/additive variability, and measure a sample on a spectrometer before use."""
+
+
+def _pct(x: float | None) -> str:
+    return "-" if x is None else f"{100 * x:.1f} %"
+
+
+def _band_facts(c: dict, spec: dict) -> tuple[list[str], dict]:
+    """Per-band verdicts with margins, plus the loosest thresholds this candidate would satisfy."""
+    lines, need = [], {"pass": None, "stop": None}
+    for b in c["bands"]:
+        rng = f"{b['low_um']}-{b['high_um']} um"
+        if b.get("mean_T") is None:
+            lines.append(f"{b['kind']} band {rng}: NO DATA ({b.get('note', '')})")
+            continue
+        T = b["mean_T"]
+        if b["kind"] == "pass":
+            req = spec["min_pass_T"]
+            ok = T >= req
+            lines.append(f"pass band {rng}: mean T {_pct(T)} vs required >= {_pct(req)} -> "
+                         + ("OK" if ok else f"FAILS, short by {_pct(req - T)}"))
+            need["pass"] = T if need["pass"] is None else min(need["pass"], T)
+        else:
+            req = spec["max_stop_T"]
+            ok = T <= req
+            lines.append(f"stop band {rng}: mean T {_pct(T)} vs allowed <= {_pct(req)} -> "
+                         + ("OK" if ok else f"FAILS, leaks {_pct(T - req)} too much"))
+            need["stop"] = T if need["stop"] is None else max(need["stop"], T)
+        if b.get("note", "").startswith("PARTIAL"):
+            lines[-1] += " (PARTIAL data coverage)"
+    return lines, need
+
+
+def _label(c: dict) -> str:
+    names = " + ".join(c["names"])
+    th = " + ".join(f"{t:g}" for t in c["thicknesses_mm"])
+    return f"{names} at {th} mm"
+
+
+def build_fact_sheet(spec: dict, sensor_check: dict | None, single: dict, stacks: dict) -> tuple[str, str, str]:
+    """Returns (fact sheet for the LLM, Markdown comparison table, verdict sentence) - all deterministic."""
+    out = []
+    if sensor_check and not sensor_check.get("all_compatible", True):
+        bad = [b for b in sensor_check["bands"] if not b["compatible"]]
+        out.append("DETECTOR PROBLEM: " + "; ".join(
+            f"band {b['band_um'][0]}-{b['band_um'][1]} um is only {b['fraction_in_sensor_range']:.0%} inside the "
+            f"detector range; detectors that cover it: {', '.join(b['alternative_sensors']) or 'none'}" for b in bad))
+    rows = ["| # | Option | Thickness (mm) | Pass-band mean T | Stop-band mean T | Meets spec? | Data |",
+            "|---|---|---|---|---|---|---|"]
+    best_pass = best_stop = None
+    for title, res, prefix in (("SINGLE SHEETS", single, "S"), ("TWO-SHEET STACKS", stacks, "K")):
+        out.append(f"\n{title} (ranked by the engine, best first):")
+        for i, c in enumerate((res.get("candidates") or res.get("stacks") or [])[:3], 1):
+            facts, need = _band_facts(c, spec)
+            proxy = c["confidence"] != "calibrated_transmission"
+            status = "MEETS SPEC" if c["passed_all"] else "does not meet spec"
+            out.append(f"{prefix}{i}. {_label(c)}: {status}" + (" [RANKING ONLY, thickness unknown]" if proxy else ""))
+            out += [f"   - {f}" for f in facts]
+            if not c["passed_all"] and not proxy:
+                parts = []
+                if need["pass"] is not None:
+                    parts.append(f"pass >= {_pct(need['pass'])}")
+                if need["stop"] is not None:
+                    parts.append(f"stop <= {_pct(need['stop'])}")
+                out.append(f"   - to use this option you would have to accept: {' and '.join(parts)}")
+            out.append(f"   - data basis: {c.get('data_basis', '')}")
+            pass_T = [b["mean_T"] for b in c["bands"] if b["kind"] == "pass" and b.get("mean_T") is not None]
+            stop_T = [b["mean_T"] for b in c["bands"] if b["kind"] == "stop" and b.get("mean_T") is not None]
+            if pass_T and not proxy and (best_pass is None or min(pass_T) > best_pass[1]):
+                best_pass = (_label(c), min(pass_T))
+            if stop_T and not proxy and (best_stop is None or max(stop_T) < best_stop[1]):
+                best_stop = (_label(c), max(stop_T))
+            rows.append(f"| {prefix}{i} | {' + '.join(c['names'])} | {' + '.join(f'{t:g}' for t in c['thicknesses_mm'])} | "
+                        f"{', '.join(_pct(t) for t in pass_T) or '-'} | {', '.join(_pct(t) for t in stop_T) or '-'} | "
+                        f"{'yes' if c['passed_all'] else 'no'} | {'ranking only' if proxy else 'calibrated'} |")
+    shown = [(f"{p}{i}", c) for p, res in (("S", single), ("K", stacks))
+             for i, c in enumerate((res.get("candidates") or res.get("stacks") or [])[:3], 1)]
+    pool = [x for x in shown if x[1]["confidence"] == "calibrated_transmission"] or shown
+    verdict = "No candidates had data for these bands."
+    if pool:
+        code, best = max(pool, key=lambda x: (x[1]["passed_all"], x[1]["score"]))
+        bands = "; ".join(f"{b['kind']} band mean T {_pct(b.get('mean_T'))}" for b in best["bands"])
+        if best["passed_all"]:
+            verdict = f"**Meets the spec:** {code} {_label(best)} ({bands})."
+        else:
+            verdict = (f"**No single sheet or two-sheet stack meets the spec.** Closest overall (highest engine "
+                       f"score, balancing all bands): {code} {_label(best)} ({bands}).")
+    if out and out[0].startswith("DETECTOR PROBLEM"):
+        verdict = f"**{out[0]}**\n\n{verdict}"
+    out.insert(0, f"VERDICT: {verdict}\n")
+    out.append("\nTRADE-OFFS among the options above:")
+    if best_pass:
+        out.append(f"- highest pass-band T: {best_pass[0]} ({_pct(best_pass[1])})")
+    if best_stop:
+        out.append(f"- strongest stop-band blocking: {best_stop[0]} ({_pct(best_stop[1])})")
+    out.append(f"- thicknesses the engine tried (mm): {single.get('thicknesses_tested_mm')}; each option above is "
+               "already at its best tested thickness")
+    out.append(f"- anything meets the spec: {'YES' if single.get('any_passed') or stacks.get('any_passed') else 'NO'}")
+    return "\n".join(out), "\n".join(rows), verdict
+
+
+def _describe_spec(spec: dict, sensor_names: dict[str, str]) -> str:
+    lines = ["Filter specification from the form:"]
+    for kind, key in (("Pass (must transmit)", "pass_bands_um"), ("Stop (must block)", "stop_bands_um")):
+        bands = spec.get(key) or []
+        lines.append(f"- {kind}: " + (", ".join(f"{lo}-{hi} um" for lo, hi in bands) if bands else "none"))
+    lines.append(f"- Pass-band mean T must be >= {_pct(spec.get('min_pass_T'))}; "
+                 f"stop-band mean T must be <= {_pct(spec.get('max_stop_T'))}")
+    sensor = spec.get("sensor")
+    lines.append(f"- Detector: {sensor_names.get(sensor, sensor) if sensor else 'not specified'}")
+    return "\n".join(lines)
+
+
+def _assemble(verdict: str, table: str, answer: str) -> str:
+    """Deterministic verdict + table first, then the LLM's explanation (minus any Verdict/table it wrote)."""
+    answer = re.sub(r"(?ms)^##\s*(Verdict|Best options)\b.*?(?=^##\s|\Z)", "", answer).strip()
+    answer = re.sub(r"(?ims)^##\s*Your question\s*\n\s*(-\s*)?(none|n/a|no question)[^\n]*\n*(?=^##|\Z)", "",
+                    answer).strip()
+    return f"## Verdict\n{verdict}\n\n## Best options\n{table}\n\n{answer}"
+
+
+def analyse_spec(spec: dict, question: str = "", max_steps: int = 4, log_dir: str | Path = "logs",
+                 repair: bool = True, top_k: int = 5) -> dict:
+    """Form spec -> deterministic screening + fact sheet -> LLM writes the explanation around a fixed table."""
+    args = {k: spec.get(k) for k in ("pass_bands_um", "stop_bands_um", "min_pass_T", "max_stop_T", "sensor",
+                                     "thicknesses_mm")}
+    if not (args["pass_bands_um"] or args["stop_bands_um"]):
+        raise ValueError("The spec needs at least one pass or stop band.")
+    args["min_pass_T"] = 0.7 if args["min_pass_T"] is None else args["min_pass_T"]
+    args["max_stop_T"] = 0.01 if args["max_stop_T"] is None else args["max_stop_T"]
+    sensor_check = None
+    if args["sensor"]:
+        bands = (args["pass_bands_um"] or []) + (args["stop_bands_um"] or [])
+        sensor_check = tools.check_sensor(args["sensor"], bands)
+    single = tools.screen_single_polymers(**args, top_k=top_k)
+    stacks = tools.evaluate_stacked_filters(**args, top_k=top_k)
+    facts, table, verdict = build_fact_sheet(args, sensor_check, single, stacks)
+
+    user = _describe_spec(args, {k: f"{v.label} ({v.low_um}-{v.high_um} um)" for k, v in SENSORS.items()})
+    if question.strip():
+        user += f"\n\nThe user also asks: {question.strip()}\nAnswer it inside the sections, using only the FACT SHEET."
+    user += f"\n\nFACT SHEET\n{facts}\n\nWrite the report."
+    messages: list[dict] = [{"role": "system", "content": REPORT_PROMPT}, {"role": "user", "content": user}]
+    outputs: list[str] = [json.dumps(single), json.dumps(stacks), facts]
+    calls: list[dict] = [{"tool": "screen_single_polymers", "args": json.dumps(args), "precomputed": True},
+                         {"tool": "evaluate_stacked_filters", "args": json.dumps(args), "precomputed": True}]
+    answer, repaired_from, model = _loop(messages, outputs, calls, [user], max_steps, repair)
+    flagged = unsupported_numbers(answer, outputs + [user])
+    return _log({"ts": time.time(), "model": model, "prompt": user, "spec": args, "tool_calls": calls,
+                 "answer": _assemble(verdict, table, answer), "unsupported_numbers": flagged,
+                 "repaired_numbers": repaired_from, "single": single, "stacks": stacks}, log_dir)
 
 
 if __name__ == "__main__":

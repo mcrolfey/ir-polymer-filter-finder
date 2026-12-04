@@ -19,6 +19,10 @@ tools (`ir_filter.tools`) through three front ends:
   coverage is marked and ranked lower.
 - **Transmission chart** – up to 3 curves on a log wavelength axis with pass/stop bands and the detector
   range; hover for values. Gaps mean no data, never zero.
+- **Ask LLM** (under the spec form) - fill in the form, optionally add notes or a question, and press Ask LLM.
+  The engine screens the spec first (single sheets + two-sheet stacks) and computes a fact sheet: per-option
+  pass/fail margins, the comparison table, trade-offs and the verdict. The LLM only writes the explanation from
+  those facts (`agent.analyse_spec`, `POST /api/ask_spec`), so a 9B local model gives an exact, consistent report.
 - **Material browser** – plot any library polymer at any thickness.
 
 ## Setup

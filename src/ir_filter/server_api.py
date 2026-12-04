@@ -38,6 +38,10 @@ class ScreenIn(BaseModel):
     top_k: int = 10
 
 
+class AskSpecIn(ScreenIn):
+    question: str = ""
+
+
 class CurveItem(BaseModel):
     ids: list[str]
     thicknesses_mm: list[float]
@@ -89,6 +93,20 @@ def screen(body: ScreenIn):
 def put_spec(body: ScreenIn):
     """The UI calls this whenever the form changes; get_current_filter_spec reads it back."""
     return tools.save_current_spec(body.model_dump())
+
+
+@app.post("/api/ask_spec")
+def ask_spec(body: AskSpecIn):
+    """Form -> deterministic screening -> LLM report built only from those results."""
+    from .agent import analyse_spec
+    spec = body.model_dump()
+    tools.save_current_spec(spec)
+    try:
+        return analyse_spec(spec, body.question)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except Exception as e:  # LM Studio not running, model not loaded, ...
+        raise HTTPException(503, f"LLM backend unavailable: {type(e).__name__}: {e}")
 
 
 @app.get("/api/spec")
