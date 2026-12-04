@@ -41,7 +41,7 @@ Checked against datasheets at 3 mm in the visible: PMMA 91.6 % (~92 %), PC 88.4 
 
 Checked: 50 um Kapton 53 % at 500 nm and 83 % in the NIR (amber film); EVA S88 blocks UV, S87 passes it.
 
-### Ranking-only open FTIR data (optional, 27 more entries -> 46 total)
+### Ranking-only open FTIR data (optional, 39 more entries -> 58 total)
 ```powershell
 .venv\Scripts\python -I scripts\fetch_ftir_datasets.py --only ftir_plastics penso   # ~266 MB
 .venv\Scripts\python scripts\build_library.py
@@ -54,8 +54,11 @@ Checked: 50 um Kapton 53 % at 500 nm and 83 % in the NIR (amber film); EVA S88 b
 Sample thickness is unknown, so these are `relative_proxy`: they can rank candidates but never pass a
 numeric spec. Use `find_polymers("polypropylene")` to look IDs up.
 
-Kozloski et al. (Dryad 10.5061/dryad.f1vhhmh59, CC0): Dryad's API needs a login token, so download it in a
-browser into `data/raw/kozloski_dryad/` if wanted (no adapter yet).
+- **Kozloski, Cowger & Arienzo uFTIR** (Dryad 10.5061/dryad.f1vhhmh59, CC0): 12 synthetic polymers measured
+  as microscope particles/fibres, 2.5-14.8 um. IDs `PP-KOZLOSKI` etc. Dryad blocks scripted downloads, so save
+  `Test_spectra_library.zip` from the dataset page in a browser into `data/raw/kozloski_dryad/` and unzip it to
+  `extracted/`. Natural materials are left out, and so are the PC and PTFE folders: in the published zip they
+  are copies of the nylon-fragment and polystyrene files.
 
 Not included: formula-only datasets (n without k), far-IR (>25 um) and thin-film resist data; Open Specy,
 FLOPP/FLOPP-e, siMPle, PLoPP/BLoP and MIQALab (ATR or derivative-processed microplastic ID libraries,
