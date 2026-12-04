@@ -21,9 +21,11 @@ and set `IRFF_LIBRARY=data/processed/lib`.
 ## LM Studio
 - **MCP:** add to LM Studio's `mcp.json`:
   `"ir-filter": {"command": "C:/path/to/.venv/Scripts/irff-mcp.exe"}`
-- **Agent / API:** start LM Studio's server (port 1234), then set
-  `IRFF_BASE_URL=http://localhost:1234/v1`, `IRFF_MODEL=<loaded model id>`. For a hosted API change
+- **Agent / API:** load `qwen/qwen3.5-9b` and start LM Studio's server (port 1234); these are the
+  defaults, so no env vars are needed. Override with `IRFF_MODEL`, or for a hosted API set
   `IRFF_BASE_URL`, `IRFF_API_KEY`, `IRFF_MODEL`.
+- Tool arguments are deliberately flat (`pass_bands_um=[[0.85, 0.95]]`, ...): LM Studio rejects
+  JSON schemas with `$ref`/`$defs`, and 9B-class models fill flat arguments reliably.
 
 ## Physics model (engine/optics.py)
 - Measured T includes two-surface Fresnel loss (n≈1.5 → ~8%); it is removed before Beer–Lambert
@@ -34,7 +36,8 @@ and set `IRFF_LIBRARY=data/processed/lib`.
 
 ## Guardrail
 `agent.unsupported_numbers` flags any number in the LLM's answer that does not appear in that
-turn's tool output; every run is logged to `logs/agent.jsonl` for benchtop comparison.
+turn's tool output or the user's prompt. The agent then asks the model once to rewrite without them
+(`repaired_numbers` in the log); every run is logged to `logs/agent.jsonl` for benchtop comparison.
 
 ## Not done yet
 Compressed JCAMP (SQZ/DIF) and `.spa` parsing, real spectral data, the prompt regression eval suite,

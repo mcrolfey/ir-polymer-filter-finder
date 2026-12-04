@@ -25,12 +25,12 @@ def parse(body: ParseIn):
 
 @app.post("/screen/single")
 def screen_single(spec: FilterSpec, top_k: int = 10):
-    return tools.screen_single_polymers(spec.model_dump(), top_k)
+    return tools.screen_spec(spec, top_k)
 
 
 @app.post("/screen/stacks")
 def screen_stacks(spec: FilterSpec, top_k: int = 10):
-    return tools.evaluate_stacked_filters(spec.model_dump(), top_k)
+    return tools.stack_spec(spec, top_k)
 
 
 @app.get("/polymers/{polymer_id}")

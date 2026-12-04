@@ -8,7 +8,6 @@ from __future__ import annotations
 from mcp.server.mcpserver import MCPServer
 
 from .. import tools
-from ..engine.models import FilterSpec
 
 INSTRUCTIONS = """Polymer IR filter screening. All numbers must come from these tools.
 Workflow: parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
@@ -31,15 +30,19 @@ def check_sensor(sensor: str, bands_um: list[list[float]]) -> dict:
 
 
 @mcp.tool()
-def screen_single_polymers(spec: FilterSpec, top_k: int = 10) -> dict:
-    """Rank single polymer sheets (best thickness each) against pass/stop bands."""
-    return tools.screen_single_polymers(spec.model_dump(), top_k)
+def screen_single_polymers(pass_bands_um: list[list[float]], stop_bands_um: list[list[float]] | None = None,
+        min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+        thicknesses_mm: list[float] | None = None, top_k: int = 5) -> dict:
+    """Rank single polymer sheets (best thickness each) against pass/stop bands. Bands are [[low_um, high_um], ...] in microns; T values are 0-1."""
+    return tools.screen_single_polymers(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm, top_k)
 
 
 @mcp.tool()
-def evaluate_stacked_filters(spec: FilterSpec, top_k: int = 10) -> dict:
-    """Rank two-sheet stacks when no single polymer meets the spec."""
-    return tools.evaluate_stacked_filters(spec.model_dump(), top_k)
+def evaluate_stacked_filters(pass_bands_um: list[list[float]], stop_bands_um: list[list[float]] | None = None,
+        min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+        thicknesses_mm: list[float] | None = None, top_k: int = 5) -> dict:
+    """Rank two-sheet stacks when no single polymer meets the spec. Bands are [[low_um, high_um], ...] in microns; T values are 0-1."""
+    return tools.evaluate_stacked_filters(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm, top_k)
 
 
 @mcp.tool()

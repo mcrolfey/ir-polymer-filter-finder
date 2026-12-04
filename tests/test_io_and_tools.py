@@ -61,9 +61,8 @@ def test_parse_request_flags_mismatch():
 
 
 def test_tools_are_json_serialisable():
-    spec = {"pass_bands": [{"low_um": 0.85, "high_um": 1.0}], "stop_bands": [{"low_um": 0.45, "high_um": 0.68}],
-            "sensor": "silicon_no_ir_cut"}
-    for out in (tools.screen_single_polymers(spec), tools.evaluate_stacked_filters(spec, top_k=3),
+    spec = dict(pass_bands_um=[[0.85, 1.0]], stop_bands_um=[[0.68, 0.45]], sensor="silicon_no_ir_cut")
+    for out in (tools.screen_single_polymers(**spec), tools.evaluate_stacked_filters(**spec, top_k=3),
                 tools.inspect_polymer_spectrum("SYN-LP1")):
         json.dumps(out, allow_nan=False)
 
@@ -72,3 +71,13 @@ def test_unsupported_number_guard():
     outs = [json.dumps({"mean_T": 0.8731, "thickness_mm": 2.0})]
     assert unsupported_numbers("Use 2.0 mm; mean T is 87.3%.", outs) == []
     assert unsupported_numbers("Mean T is 95%.", outs) == ["95"]
+
+
+def test_tool_schemas_have_no_refs():
+    from ir_filter.agent import TOOL_SCHEMAS
+    assert "$ref" not in json.dumps(TOOL_SCHEMAS)
+
+
+def test_flat_tool_finds_long_pass():
+    out = tools.screen_single_polymers([[0.85, 1.0]], [[0.45, 0.68]])
+    assert out["candidates"][0]["ids"] == ["SYN-LP1"] and out["any_passed"]

@@ -11,7 +11,7 @@ from functools import lru_cache
 import numpy as np
 
 from .engine import sensors as sensor_mod
-from .engine.models import FilterSpec
+from .engine.models import CandidateResult, FilterSpec, PassBand, StopBand
 from .engine.optics import sheet_transmission
 from .engine.scoring import screen_single, screen_stacks
 from .engine.units import find_bands
@@ -55,20 +55,54 @@ def _with_gate(spec: FilterSpec) -> dict | None:
     return sensor_mod.check_bands(spec.sensor, [(b.low_um, b.high_um) for b in spec.pass_bands])
 
 
-def screen_single_polymers(spec: dict, top_k: int = 10) -> dict:
-    fs = FilterSpec.model_validate(spec)
+def build_spec(pass_bands_um: list[list[float]] | None = None, stop_bands_um: list[list[float]] | None = None,
+               min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+               thicknesses_mm: list[float] | None = None, include_relative_proxy: bool = True) -> FilterSpec:
+    """Flat arguments -> FilterSpec. Flat because small local models (and LM Studio's
+    schema engine, which rejects $ref/$defs) handle nested objects poorly."""
+    def _bands(bs):
+        out = []
+        for b in bs or []:
+            if len(b) != 2:
+                raise ValueError(f"Each band must be [low_um, high_um], got {b}")
+            out.append(sorted(float(x) for x in b))
+        return out
+    return FilterSpec(
+        pass_bands=[PassBand(low_um=lo, high_um=hi, min_mean_T=min_pass_T) for lo, hi in _bands(pass_bands_um)],
+        stop_bands=[StopBand(low_um=lo, high_um=hi, max_mean_T=max_stop_T) for lo, hi in _bands(stop_bands_um)],
+        sensor=sensor or None, allow_relative_proxy=include_relative_proxy,
+        **({"thicknesses_mm": thicknesses_mm} if thicknesses_mm else {}),
+    )
+
+
+def _compact(r: CandidateResult) -> dict:
+    """Trimmed result so tool output fits a small model's context."""
+    d = r.model_dump(mode="json")
+    d["bands"] = [{k: b[k] for k in ("kind", "low_um", "high_um", "mean_T", "min_T", "passed", "note") if b.get(k) not in ("", None) or k in ("mean_T", "passed")}
+                  for b in d["bands"]]
+    return d
+
+
+def screen_spec(fs: FilterSpec, top_k: int = 5) -> dict:
     res = screen_single(get_library().all(), fs, top_k=top_k)
-    return {"spec": fs.model_dump(), "sensor_check": _with_gate(fs),
-            "candidates": [r.model_dump(mode="json") for r in res],
+    return {"sensor_check": _with_gate(fs), "candidates": [_compact(r) for r in res],
             "any_passed": any(r.passed_all for r in res)}
 
 
-def evaluate_stacked_filters(spec: dict, top_k: int = 10) -> dict:
-    fs = FilterSpec.model_validate(spec)
+def stack_spec(fs: FilterSpec, top_k: int = 5) -> dict:
     res = screen_stacks(get_library().all(), fs, top_k=top_k)
-    return {"spec": fs.model_dump(), "sensor_check": _with_gate(fs),
-            "stacks": [r.model_dump(mode="json") for r in res],
+    return {"sensor_check": _with_gate(fs), "stacks": [_compact(r) for r in res],
             "any_passed": any(r.passed_all for r in res)}
+
+
+def screen_single_polymers(pass_bands_um=None, stop_bands_um=None, min_pass_T=0.7, max_stop_T=0.01,
+                           sensor=None, thicknesses_mm=None, top_k=5) -> dict:
+    return screen_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm), top_k)
+
+
+def evaluate_stacked_filters(pass_bands_um=None, stop_bands_um=None, min_pass_T=0.7, max_stop_T=0.01,
+                             sensor=None, thicknesses_mm=None, top_k=5) -> dict:
+    return stack_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm), top_k)
 
 
 def inspect_polymer_spectrum(polymer_id: str, thickness_mm: float = 1.0, n_features: int = 8) -> dict:
