@@ -20,7 +20,9 @@ from .engine.sensors import SENSORS
 SYSTEM_PROMPT = """You help choose polymer sheets as optical filters. You never compute optics yourself.
 Rules:
 - Every transmittance, wavelength, thickness or score you state must appear in a tool result from this conversation.
-- Start with parse_filter_request. If it reports a sensor mismatch, say so first and propose compatible detectors or bands.
+- If the user refers to "the spec", "my filter specs", "the form" or similar without giving bands, call
+  get_current_filter_spec and use those values. Never ask the user to paste a spec before calling it.
+- Otherwise start with parse_filter_request. If it reports a sensor mismatch, say so first and propose compatible detectors or bands.
 - Only use the bands the user asked for. Never add stop or pass bands of your own.
 - Each candidate's best thickness is chosen from thicknesses_tested_mm; report it as such.
 - Describe the data source using each candidate's data_basis text, not your own assumptions.
@@ -51,6 +53,8 @@ def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
 
 
 TOOL_SCHEMAS = [
+    _fn("get_current_filter_spec", "Read the filter spec (bands, detector, thresholds, thicknesses) the user set in the web UI form.",
+        {}, []),
     _fn("parse_filter_request", "Extract bands (µm), detector and open questions from text.",
         {"text": {"type": "string"}}, ["text"]),
     _fn("check_sensor", "Check bands against a detector's spectral range.",
@@ -88,14 +92,22 @@ def unsupported_numbers(answer: str, tool_outputs: list[str], tol: float = 0.011
     return bad
 
 
-def run(user_prompt: str, max_steps: int = 10, log_dir: str | Path = "logs", repair: bool = True) -> dict:
+def _with_spec(prompt: str, ui_spec: dict | None) -> str:
+    if not ui_spec or not (ui_spec.get("pass_bands_um") or ui_spec.get("stop_bands_um")):
+        return prompt
+    return (f"{prompt}\n\n[Filter spec currently set in the UI form (bands in um, T as 0-1); use it if my request "
+            f"does not give other bands: {json.dumps({k: ui_spec.get(k) for k in tools._SPEC_KEYS})}]")
+
+
+def run(user_prompt: str, max_steps: int = 10, log_dir: str | Path = "logs", repair: bool = True,
+        ui_spec: dict | None = None) -> dict:
     from openai import OpenAI  # optional dependency
 
     client = OpenAI(base_url=os.environ.get("IRFF_BASE_URL", "http://localhost:1234/v1"),
                     api_key=os.environ.get("IRFF_API_KEY", "lm-studio"))
     model = os.environ.get("IRFF_MODEL", DEFAULT_MODEL)
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT},
-                            {"role": "user", "content": user_prompt}]
+                            {"role": "user", "content": _with_spec(user_prompt, ui_spec)}]
     outputs: list[str] = []
     calls: list[dict] = []
     answer = ""

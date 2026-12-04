@@ -5,8 +5,10 @@ carries the polymer IDs and a confidence tier so answers can be checked.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -36,6 +38,34 @@ def get_library() -> Library:
     if (DEFAULT_LIBRARY / "index.sqlite").exists():
         return Library.load(DEFAULT_LIBRARY)
     return Library(demo_library())
+
+
+SPEC_FILE = Path(os.environ.get("IRFF_SPEC_FILE", Path(__file__).resolve().parents[2] / "logs" / "current_spec.json"))
+_SPEC_KEYS = ("pass_bands_um", "stop_bands_um", "min_pass_T", "max_stop_T", "sensor", "thicknesses_mm", "mode")
+
+
+def save_current_spec(spec: dict) -> dict:
+    """Store the filter spec currently set in the web UI, so any LLM client can read it."""
+    data = {k: spec.get(k) for k in _SPEC_KEYS}
+    data["saved_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    SPEC_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SPEC_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp.replace(SPEC_FILE)
+    return data
+
+
+def get_current_filter_spec() -> dict:
+    """The filter spec the user has set in the web UI form (bands in um, T as 0-1 fractions)."""
+    if not SPEC_FILE.exists():
+        return {"error": "No filter spec has been set in the web UI yet. Ask the user for the bands and detector."}
+    data = json.loads(SPEC_FILE.read_text(encoding="utf-8"))
+    if not data.get("pass_bands_um") and not data.get("stop_bands_um"):
+        data["note"] = "The UI form has no pass or stop bands filled in. Ask the user for them."
+    else:
+        data["note"] = ("Pass these values unchanged to screen_single_polymers / evaluate_stacked_filters "
+                        "(mode 'stack' means the user chose two-sheet stacks).")
+    return data
 
 
 def parse_filter_request(text: str) -> dict:
@@ -208,6 +238,7 @@ def inspect_polymer_spectrum(polymer_id: str, thickness_mm: float = 1.0, n_featu
 
 
 TOOLS = {
+    "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
     "parse_filter_request": parse_filter_request,
     "check_sensor": check_sensor,

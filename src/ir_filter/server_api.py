@@ -23,6 +23,7 @@ class ParseIn(BaseModel):
 
 class ChatIn(BaseModel):
     prompt: str
+    spec: dict | None = None  # current UI form, so the LLM can see it
 
 
 class ScreenIn(BaseModel):
@@ -84,6 +85,17 @@ def screen(body: ScreenIn):
                   body.sensor, body.thicknesses_mm, body.top_k)
 
 
+@app.put("/api/spec")
+def put_spec(body: ScreenIn):
+    """The UI calls this whenever the form changes; get_current_filter_spec reads it back."""
+    return tools.save_current_spec(body.model_dump())
+
+
+@app.get("/api/spec")
+def get_spec():
+    return tools.get_current_filter_spec()
+
+
 @app.post("/api/curves")
 def curves(body: CurvesIn):
     return _guard(tools.transmission_curves, [i.model_dump() for i in body.items], body.low_um, body.high_um)
@@ -114,6 +126,8 @@ def chat(body: ChatIn):
     """LLM-orchestrated answer; backend chosen by IRFF_BASE_URL / IRFF_MODEL."""
     from .agent import run
     try:
-        return run(body.prompt)
+        if body.spec:
+            tools.save_current_spec(body.spec)
+        return run(body.prompt, ui_spec=body.spec)
     except Exception as e:  # LM Studio not running, model not loaded, ...
         raise HTTPException(503, f"LLM backend unavailable: {type(e).__name__}: {e}")

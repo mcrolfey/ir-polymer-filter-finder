@@ -120,7 +120,7 @@ tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
       <div id="answer"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="specCard">
       <h2>Filter specification</h2>
       <div class="unit" role="radiogroup" aria-label="Wavelength unit">
         Units:
@@ -271,6 +271,27 @@ function thicknessSweep() {
   return t.sort((a, b) => a - b);
 }
 
+/* ---------- spec shared with the LLM ---------- */
+function formSpec() {  // null if the form is not valid yet
+  try {
+    return {
+      pass_bands_um: readBands("pass"), stop_bands_um: readBands("stop"),
+      min_pass_T: +$("#minPass").value / 100, max_stop_T: +$("#maxStop").value / 100,
+      sensor: $("#sensor").value || null, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
+    };
+  } catch { return null; }
+}
+let specTimer = null;
+function syncSpec() {  // debounced: LM Studio (MCP) and Ask read this via get_current_filter_spec
+  clearTimeout(specTimer);
+  specTimer = setTimeout(() => {
+    const spec = formSpec();
+    if (spec) fetch("/api/spec", { method: "PUT", headers: { "Content-Type": "application/json" },
+                                   body: JSON.stringify(spec) }).catch(() => {});
+  }, 400);
+}
+for (const ev of ["input", "change", "click"]) $("#specCard").addEventListener(ev, syncSpec);
+
 /* ---------- screening ---------- */
 async function runScreen() {
   $("#specErr").textContent = "";
@@ -283,6 +304,7 @@ async function runScreen() {
     };
     if (!body.pass_bands_um.length && !body.stop_bands_um.length) throw new Error("Add at least one pass or stop band.");
   } catch (e) { $("#specErr").textContent = e.message; return; }
+  syncSpec();
   const btn = $("#runBtn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Screening…';
   try {
     const r = await api("/api/screen", body);
@@ -505,7 +527,7 @@ async function ask() {
   const btn = $("#askBtn"); btn.disabled = true;
   $("#answer").innerHTML = '<div class="hint"><span class="spinner"></span>Thinking — a local 9B model can take 30–90 s…</div>';
   try {
-    const r = await api("/chat", { prompt: q });
+    const r = await api("/chat", { prompt: q, spec: formSpec() });
     let html = md(r.answer || "(no answer)");
     if (r.unsupported_numbers && r.unsupported_numbers.length)
       html += `<div class="flag">Numbers not found in any tool result: ${esc(r.unsupported_numbers.join(", "))}. Treat them with caution.</div>`;
@@ -547,6 +569,7 @@ function loadFromToolCalls(calls) {
       if (opts) $("#polySel").insertAdjacentHTML("beforeend", `<optgroup label="${label}">${opts}</optgroup>`);
     }
     showPolyInfo();
+    syncSpec();  // what the form shows is what the LLM sees
   } catch (e) { $("#specErr").textContent = "Could not reach the server: " + e.message; }
 })();
 </script>

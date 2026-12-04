@@ -79,6 +79,10 @@ The tools load `data/processed/library` automatically. `IRFF_LIBRARY=<dir>` pick
   `IRFF_BASE_URL`, `IRFF_API_KEY`, `IRFF_MODEL`.
 - Tool arguments are deliberately flat (`pass_bands_um=[[0.85, 0.95]]`, ...): LM Studio rejects
   JSON schemas with `$ref`/`$defs`, and 9B-class models fill flat arguments reliably.
+- **Shared filter spec:** while `irff-ui` is open, every change to the Filter specification form is saved to
+  `logs/current_spec.json`. Any LLM client (LM Studio chat via MCP, the Ask box, the API) can read it with the
+  `get_current_filter_spec` tool, so "search my filter specs" works without retyping the bands. The Ask box
+  also sends the form with each question. Restart the MCP server in LM Studio after updating to see the tool.
 
 ## Physics model (engine/optics.py)
 - Measured T includes two-surface Fresnel loss (n≈1.5 → ~8%); it is removed before Beer–Lambert

@@ -10,12 +10,19 @@ from mcp.server.mcpserver import MCPServer
 from .. import tools
 
 INSTRUCTIONS = """Polymer IR filter screening. All numbers must come from these tools.
-Workflow: parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
+Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> inspect_polymer_spectrum for the top picks.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
 
 mcp = MCPServer("ir-filter", instructions=INSTRUCTIONS)
+
+
+@mcp.tool()
+def get_current_filter_spec() -> dict:
+    """Read the filter spec (bands in um, detector, thresholds, thicknesses) the user set in the web UI.
+    Call this when the user mentions 'the spec', 'my filter specs' or 'the form' without giving bands."""
+    return tools.get_current_filter_spec()
 
 
 @mcp.tool()

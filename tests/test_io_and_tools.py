@@ -113,3 +113,19 @@ def test_kozloski_reader_skips_duplicate_folders(tmp_path):
     assert s.ref_thickness_mm is None and "microparticle" in s.flags
     assert np.all(np.diff(s.wavelength_um) > 0) and s.absorbance.min() >= 0
     assert abs(s.wavelength_um[np.argmax(s.absorbance)] - 1e4 / 2900) < 0.05
+
+
+def test_current_spec_roundtrip(tmp_path, monkeypatch):
+    from ir_filter import tools
+    from ir_filter.agent import _with_spec
+    monkeypatch.setattr(tools, "SPEC_FILE", tmp_path / "spec.json")
+    assert "error" in tools.get_current_filter_spec()
+    spec = {"pass_bands_um": [[0.85, 0.95]], "stop_bands_um": [[0.4, 0.7]], "min_pass_T": 0.7,
+            "max_stop_T": 0.01, "sensor": "silicon_no_ir_cut", "thicknesses_mm": [0.5, 1], "mode": "single", "top_k": 10}
+    tools.save_current_spec(spec)
+    got = tools.get_current_filter_spec()
+    assert got["pass_bands_um"] == [[0.85, 0.95]] and got["sensor"] == "silicon_no_ir_cut" and "top_k" not in got
+    assert "0.85" in _with_spec("screen my spec", spec)
+    assert _with_spec("hi", {"pass_bands_um": [], "stop_bands_um": []}) == "hi"
+    tools.save_current_spec({"pass_bands_um": [], "stop_bands_um": []})
+    assert "no pass or stop bands" in tools.get_current_filter_spec()["note"]
