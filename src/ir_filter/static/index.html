@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IR-Polymer Filter Finder</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --surface-2: #efefef;
+  --border: #dcdcd8; --grid: #ececea; --axis: #b8b8b4;
+  --text-primary: #191919; --text-secondary: #666666; --text-muted: #8a8a86;
+  --accent: #257de0; --accent-ink: #ffffff;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+  --band-pass: rgba(37,125,224,.10); --band-stop: rgba(25,25,25,.07); --band-stop-line: rgba(25,25,25,.22);
+  --ok: #008a17; --bad: #c62828; --warn: #a86500;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --surface-2: #242424;
+    --border: #333333; --grid: #262626; --axis: #4a4a4a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --text-muted: #777777;
+    --accent: #338ced;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+    --band-pass: rgba(51,140,237,.16); --band-stop: rgba(255,255,255,.06); --band-stop-line: rgba(255,255,255,.22);
+    --ok: #0aac23; --bad: #ef5350; --warn: #d28e05;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--surface-0); color: var(--text-primary); }
+header { display: flex; align-items: baseline; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--border); background: var(--surface-1); }
+header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+header .sub { color: var(--text-secondary); font-size: 13px; }
+header .model { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+main { display: grid; grid-template-columns: 370px 1fr; gap: 16px; padding: 16px 22px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card + .card { margin-top: 16px; }
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 0 0 10px; font-weight: 600; }
+label { display: block; font-size: 12px; color: var(--text-secondary); margin: 10px 0 4px; }
+input, select, textarea, button { font: inherit; color: inherit; }
+input[type=number], select, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); }
+textarea { resize: vertical; min-height: 64px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > * { flex: 1; }
+.band { display: grid; grid-template-columns: 1fr 1fr 28px; gap: 6px; margin-bottom: 6px; }
+.band input { padding: 5px 7px; }
+.unit { display: flex; gap: 10px; font-size: 12px; color: var(--text-secondary); }
+.unit label { display: inline-flex; gap: 4px; margin: 0; align-items: center; color: inherit; }
+button { border: 1px solid var(--border); background: var(--surface-1); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover { background: var(--surface-2); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+button.icon { padding: 2px 0; color: var(--text-muted); }
+button.link { border: none; background: none; color: var(--accent); padding: 2px 0; font-size: 12px; }
+button:disabled { opacity: .55; cursor: wait; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: none; border-radius: 0; padding: 5px 12px; }
+.seg button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+.err { color: var(--bad); font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+.warnbox { border-left: 3px solid var(--warn); padding: 6px 10px; margin: 0 0 10px; background: var(--surface-2); border-radius: 4px; font-size: 13px; }
+/* chart */
+.chart-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.chart-head h2 { margin: 0; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-primary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend button { font-size: 11px; padding: 0 4px; }
+#chart { position: relative; }
+#chart svg { display: block; width: 100%; height: 380px; }
+#chart text { fill: var(--text-secondary); font-size: 11px; }
+#tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; white-space: nowrap; }
+#tip b { font-weight: 600; }
+.empty { color: var(--text-muted); text-align: center; padding: 120px 0; }
+/* table */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 12px; border-bottom: 1px solid var(--border); padding: 6px 8px; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.res { cursor: pointer; }
+tr.res:hover td { background: var(--surface-2); }
+tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+.pass { color: var(--ok); font-weight: 600; }
+.fail { color: var(--bad); font-weight: 600; }
+.basis { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+/* chat */
+#answer { margin-top: 12px; font-size: 13.5px; max-height: 520px; overflow: auto; }
+#answer table { margin: 8px 0; font-size: 12.5px; }
+#answer h1, #answer h2, #answer h3 { font-size: 14px; margin: 12px 0 4px; text-transform: none; letter-spacing: 0; color: var(--text-primary); }
+#answer p { margin: 6px 0; }
+#answer ul, #answer ol { margin: 4px 0; padding-left: 20px; }
+#answer code { background: var(--surface-2); padding: 0 4px; border-radius: 4px; font-size: 12px; }
+.flag { border-left: 3px solid var(--warn); padding: 4px 8px; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+.spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sr { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IR-Polymer Filter Finder</h1>
+  <span class="sub">Polymer sheets as optical filters: transmission computed from measured optical constants</span>
+  <span class="model" id="model"></span>
+</header>
+
+<main>
+  <!-- LEFT: inputs -->
+  <div>
+    <section class="card">
+      <h2>Ask in plain English</h2>
+      <textarea id="prompt" placeholder="e.g. Block blue light below 500 nm but pass 850-950 nm for a full-spectrum camera"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="askBtn" style="flex:0 0 auto">Ask</button>
+        <span class="hint" style="margin:0">Uses the local LLM; its last search is loaded into the form below.</span>
+      </div>
+      <div id="answer"></div>
+    </section>
+
+    <section class="card">
+      <h2>Filter specification</h2>
+      <div class="unit" role="radiogroup" aria-label="Wavelength unit">
+        Units:
+        <label><input type="radio" name="unit" value="nm" checked> nm</label>
+        <label><input type="radio" name="unit" value="um"> µm</label>
+        <label><input type="radio" name="unit" value="cm-1"> cm⁻¹</label>
+      </div>
+
+      <label>Pass bands (must transmit)</label>
+      <div id="passBands"></div>
+      <button class="link" data-add="pass">+ add pass band</button>
+
+      <label>Stop bands (must block)</label>
+      <div id="stopBands"></div>
+      <button class="link" data-add="stop">+ add stop band</button>
+
+      <div class="row">
+        <div><label for="minPass">Min mean T in pass (%)</label><input type="number" id="minPass" value="70" min="0" max="100" step="1"></div>
+        <div><label for="maxStop">Max mean T in stop (%)</label><input type="number" id="maxStop" value="1" min="0" max="100" step="0.1"></div>
+      </div>
+
+      <label for="sensor">Detector</label>
+      <select id="sensor"><option value="">— not specified —</option></select>
+
+      <div class="row">
+        <div><label for="tmin">Min thickness (mm)</label><input type="number" id="tmin" value="0.05" min="0.001" step="0.05"></div>
+        <div><label for="tmax">Max thickness (mm)</label><input type="number" id="tmax" value="3" min="0.001" step="0.5"></div>
+      </div>
+
+      <label>Search</label>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Search mode" style="flex:0 0 auto">
+          <button data-mode="single" aria-pressed="true">Single sheets</button>
+          <button data-mode="stack" aria-pressed="false">Two-sheet stacks</button>
+        </div>
+        <button class="primary" id="runBtn" style="flex:0 0 auto; margin-left:auto">Run screening</button>
+      </div>
+      <div id="specErr" class="err"></div>
+    </section>
+
+    <section class="card">
+      <h2>Material browser</h2>
+      <div class="row">
+        <select id="polySel" aria-label="Polymer"></select>
+        <input type="number" id="polyT" value="1" min="0.001" step="0.1" style="flex:0 0 80px" aria-label="Thickness mm">
+        <span style="flex:0 0 auto;color:var(--text-secondary);font-size:12px">mm</span>
+      </div>
+      <div id="polyInfo" class="basis" style="margin-top:6px"></div>
+      <button id="plotPoly" style="margin-top:8px">Add to chart</button>
+    </section>
+  </div>
+
+  <!-- RIGHT: outputs -->
+  <div>
+    <section class="card">
+      <div class="chart-head">
+        <h2>Transmission</h2>
+        <div class="legend" id="legend"></div>
+        <span style="margin-left:auto" class="row">
+          <label for="xlo" style="margin:0">λ from</label><input type="number" id="xlo" value="0.3" step="0.1" min="0.02" style="width:70px">
+          <label for="xhi" style="margin:0">to</label><input type="number" id="xhi" value="2.5" step="0.5" style="width:70px">
+          <span style="font-size:12px;color:var(--text-secondary)">µm</span>
+        </span>
+      </div>
+      <div id="chart"><div class="empty">Run a screening or pick a material to plot transmission curves.</div><div id="tip"></div></div>
+      <div class="hint">Up to 3 curves; click result rows to toggle. Shaded: <span style="background:var(--band-pass);padding:0 4px">pass band</span> <span style="background:var(--band-stop);padding:0 4px">stop band</span>. Gaps mean no data, never zero.</div>
+    </section>
+
+    <section class="card">
+      <h2 id="resTitle">Results</h2>
+      <div id="sensorWarn"></div>
+      <div id="results" class="hint">No screening run yet.</div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const SERIES = ["--series-1", "--series-2", "--series-3"];
+const state = { unit: "nm", mode: "single", polymers: [], plotted: [], lastBands: { pass: [], stop: [] }, results: [], sensors: [] };
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const pct = (t, d = 1) => (t == null ? "—" : (t * 100).toFixed(d) + "%");
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail ? (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail)) : r.statusText);
+  return j;
+}
+
+/* ---------- units ---------- */
+function toUm(v, unit) { v = +v; return unit === "um" ? v : unit === "nm" ? v / 1000 : 1e4 / v; }
+function fromUm(v, unit) { return unit === "um" ? +v.toFixed(4) : unit === "nm" ? +(v * 1000).toFixed(1) : +(1e4 / v).toFixed(1); }
+
+/* ---------- band rows ---------- */
+function addBand(kind, lo = "", hi = "") {
+  const row = document.createElement("div");
+  row.className = "band";
+  row.innerHTML = `<input type="number" step="any" placeholder="from" aria-label="${kind} band from" value="${lo}">
+                   <input type="number" step="any" placeholder="to" aria-label="${kind} band to" value="${hi}">
+                   <button class="icon" title="Remove" aria-label="Remove band">✕</button>`;
+  row.querySelector("button").onclick = () => row.remove();
+  $(kind === "pass" ? "#passBands" : "#stopBands").appendChild(row);
+}
+function readBands(kind) {
+  const out = [];
+  for (const row of $(kind === "pass" ? "#passBands" : "#stopBands").children) {
+    const [a, b] = [...row.querySelectorAll("input")].map((i) => i.value);
+    if (a === "" && b === "") continue;
+    if (a === "" || b === "" || +a <= 0 || +b <= 0) throw new Error(`Each ${kind} band needs two positive values.`);
+    const [x, y] = [toUm(a, state.unit), toUm(b, state.unit)].sort((p, q) => p - q);
+    if (x === y) throw new Error(`A ${kind} band has zero width.`);
+    out.push([+x.toFixed(5), +y.toFixed(5)]);
+  }
+  return out;
+}
+function setBands(kind, bandsUm) {
+  const box = $(kind === "pass" ? "#passBands" : "#stopBands");
+  box.innerHTML = "";
+  for (const [lo, hi] of bandsUm) {
+    let a = fromUm(lo, state.unit), b = fromUm(hi, state.unit);
+    if (state.unit === "cm-1") [a, b] = [b, a];
+    addBand(kind, a, b);
+  }
+  if (!bandsUm.length) addBand(kind);
+}
+document.querySelectorAll('input[name=unit]').forEach((r) => r.onchange = () => {
+  let pass, stop;
+  try { pass = readBands("pass"); stop = readBands("stop"); } catch { pass = []; stop = []; }
+  state.unit = r.value;
+  setBands("pass", pass); setBands("stop", stop);
+});
+document.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => addBand(b.dataset.add));
+document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
+  state.mode = b.dataset.mode;
+  document.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+});
+
+function thicknessSweep() {
+  const lo = +$("#tmin").value, hi = +$("#tmax").value;
+  if (!(lo > 0 && hi >= lo)) throw new Error("Thickness range must be positive with min ≤ max.");
+  const std = [0.025, 0.05, 0.1, 0.125, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10];
+  const t = std.filter((x) => x >= lo - 1e-9 && x <= hi + 1e-9);
+  for (const x of [lo, hi]) if (!t.some((y) => Math.abs(y - x) < 1e-9)) t.push(x);
+  return t.sort((a, b) => a - b);
+}
+
+/* ---------- screening ---------- */
+async function runScreen() {
+  $("#specErr").textContent = "";
+  let body;
+  try {
+    body = {
+      pass_bands_um: readBands("pass"), stop_bands_um: readBands("stop"),
+      min_pass_T: +$("#minPass").value / 100, max_stop_T: +$("#maxStop").value / 100,
+      sensor: $("#sensor").value || null, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
+    };
+    if (!body.pass_bands_um.length && !body.stop_bands_um.length) throw new Error("Add at least one pass or stop band.");
+  } catch (e) { $("#specErr").textContent = e.message; return; }
+  const btn = $("#runBtn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Screening…';
+  try {
+    const r = await api("/api/screen", body);
+    state.lastBands = { pass: body.pass_bands_um, stop: body.stop_bands_um, sensor: body.sensor };
+    autoRange();
+    renderResults(r, body);
+  } catch (e) { $("#specErr").textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = "Run screening"; }
+}
+$("#runBtn").onclick = runScreen;
+
+function autoRange() {
+  const all = [...state.lastBands.pass, ...state.lastBands.stop].flat();
+  if (!all.length) return;
+  const lo = Math.min(...all), hi = Math.max(...all);
+  $("#xlo").value = +(Math.max(0.2, lo / 1.35)).toPrecision(2);
+  $("#xhi").value = +(Math.min(25, hi * 1.35)).toPrecision(2);
+}
+
+function renderSensor(check) {
+  const box = $("#sensorWarn"); box.innerHTML = "";
+  if (!check || check.all_compatible) return;
+  const bad = check.bands.filter((b) => !b.compatible).map((b) =>
+    `${fmtBand(b.band_um)} (${Math.round(b.fraction_in_sensor_range * 100)}% in range${b.alternative_sensors.length ? "; fits: " + b.alternative_sensors.map(sensorLabel).join(", ") : ""})`);
+  box.innerHTML = `<div class="warnbox"><b>Detector mismatch:</b> ${esc(check.sensor.label)} responds ${check.sensor.low_um}–${check.sensor.high_um} µm. Pass band outside its range: ${esc(bad.join("; "))}.</div>`;
+}
+const sensorLabel = (k) => (state.sensors.find((s) => s.key === k) || { label: k }).label;
+const fmtBand = ([lo, hi]) => state.unit === "nm" ? `${fromUm(lo, "nm")}–${fromUm(hi, "nm")} nm` : `${lo}–${hi} µm`;
+
+function renderResults(r, body) {
+  renderSensor(r.sensor_check);
+  const rows = r.candidates || r.stacks || [];
+  state.results = rows;
+  $("#resTitle").textContent = `Results — ${body.mode === "stack" ? "two-sheet stacks" : "single sheets"} (${rows.length})`;
+  if (!rows.length) { $("#results").innerHTML = '<div class="hint">No candidates.</div>'; return; }
+  const bandHdr = rows[0].bands.map((b) => `<th class="num">${b.kind === "pass" ? "Pass" : "Stop"} ${esc(fmtBand([b.low_um, b.high_um]))}<br><span style="font-weight:400">mean T</span></th>`).join("");
+  const body_ = rows.map((c, i) => {
+    const bands = c.bands.map((b) => {
+      const v = b.mean_T == null ? "no data" : pct(b.mean_T, b.mean_T < 0.01 ? 2 : 1);
+      const note = b.note ? ` title="${esc(b.note)}"` : "";
+      return `<td class="num"${note}><span class="${b.passed ? "pass" : "fail"}">${b.passed ? "✓" : "✗"}</span> ${v}${b.note && b.note.startsWith("PARTIAL") ? " <span class='pill'>partial</span>" : ""}</td>`;
+    }).join("");
+    return `<tr class="res" data-i="${i}">
+      <td><b>${esc(c.names.join(" + "))}</b><div class="basis" title="${esc(c.data_basis || "")}">${(c.data_tags || []).map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}</div></td>
+      <td class="num">${c.thicknesses_mm.map((t) => t + " mm").join(" + ")}</td>
+      ${bands}
+      <td>${c.passed_all ? '<span class="pass">Meets spec</span>' : '<span class="fail">Fails</span>'}<div class="basis">${c.confidence === "calibrated_transmission" ? "calibrated" : "ranking only"}</div></td>
+    </tr>`;
+  }).join("");
+  $("#results").innerHTML = `<table><thead><tr><th>Material</th><th class="num">Best thickness</th>${bandHdr}<th>Verdict</th></tr></thead><tbody>${body_}</tbody></table>
+    <div class="hint">Best thickness is chosen from the swept range. Hover a value for notes. Values are computed for neat (unpigmented) resin — verify on a spectrometer.</div>`;
+  document.querySelectorAll("tr.res").forEach((tr) => tr.onclick = () => togglePlot(rows[+tr.dataset.i]));
+  state.plotted = [];
+  rows.slice(0, 3).forEach((c) => state.plotted.push({ ids: c.ids, thicknesses_mm: c.thicknesses_mm }));
+  drawChart();
+}
+
+/* ---------- chart ---------- */
+const key = (it) => it.ids.join("|") + "@" + it.thicknesses_mm.join("|");
+function togglePlot(c) {
+  const it = { ids: c.ids, thicknesses_mm: c.thicknesses_mm };
+  const i = state.plotted.findIndex((p) => key(p) === key(it));
+  if (i >= 0) state.plotted.splice(i, 1);
+  else { if (state.plotted.length >= 3) state.plotted.shift(); state.plotted.push(it); }
+  drawChart();
+}
+function markRows() {
+  const on = new Set(state.plotted.map(key));
+  document.querySelectorAll("tr.res").forEach((tr) => {
+    const c = state.results[+tr.dataset.i];
+    tr.classList.toggle("on", on.has(key({ ids: c.ids, thicknesses_mm: c.thicknesses_mm })));
+  });
+}
+
+let chartData = null;
+async function drawChart() {
+  markRows();
+  const box = $("#chart");
+  if (!state.plotted.length) { box.innerHTML = '<div class="empty">Click a result row or use the material browser to plot a curve.</div><div id="tip"></div>'; $("#legend").innerHTML = ""; return; }
+  let lo = +$("#xlo").value, hi = +$("#xhi").value;
+  if (!(lo > 0 && hi > lo)) { lo = 0.3; hi = 25; }
+  try { chartData = await api("/api/curves", { items: state.plotted, low_um: lo, high_um: hi }); }
+  catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div><div id="tip"></div>`; return; }
+  renderChart(lo, hi);
+}
+["#xlo", "#xhi"].forEach((s) => $(s).addEventListener("change", drawChart));
+
+function renderChart(lo, hi) {
+  const box = $("#chart");
+  const W = box.clientWidth || 800, H = 380, m = { l: 48, r: 16, t: 22, b: 58 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const lx = (v) => m.l + (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) * iw;
+  const ly = (t) => m.t + (1 - t) * ih;
+  const parts = [];
+  // bands
+  const clip = ([a, b]) => [Math.max(a, lo), Math.min(b, hi)];
+  for (const kind of ["stop", "pass"]) for (const b of state.lastBands[kind] || []) {
+    const [a, c] = clip(b); if (c <= a) continue;
+    const fill = kind === "pass" ? "var(--band-pass)" : "url(#hatch)";
+    parts.push(`<rect x="${lx(a)}" y="${m.t}" width="${lx(c) - lx(a)}" height="${ih}" fill="${fill}"/>`);
+    parts.push(`<text x="${(lx(a) + lx(c)) / 2}" y="${m.t - 7}" text-anchor="middle" style="font-weight:600">${kind === "pass" ? "PASS" : "STOP"}</text>`);
+  }
+  // sensor range
+  const sens = state.sensors.find((s) => s.key === state.lastBands.sensor);
+  if (sens) {
+    const [a, c] = clip([sens.low_um, sens.high_um]);
+    if (c > a) parts.push(`<line x1="${lx(a)}" x2="${lx(c)}" y1="${H - 8}" y2="${H - 8}" stroke="var(--text-muted)" stroke-width="3" stroke-linecap="round"/>
+      <line x1="${lx(a)}" x2="${lx(a)}" y1="${H - 13}" y2="${H - 3}" stroke="var(--text-muted)" stroke-width="1.5"/>
+      <line x1="${lx(c)}" x2="${lx(c)}" y1="${H - 13}" y2="${H - 3}" stroke="var(--text-muted)" stroke-width="1.5"/>
+      <text x="${Math.min(lx(c) + 8, W - m.r)}" y="${H - 4}" text-anchor="${lx(c) + 8 > W - 160 ? "end" : "start"}" ${lx(c) + 8 > W - 160 ? `dx="-8" transform="translate(0,-12)"` : ""}>Detector: ${esc(sens.label)}</text>`);
+  }
+  // grid + y axis
+  for (let t = 0; t <= 1.0001; t += 0.2) {
+    parts.push(`<line x1="${m.l}" x2="${W - m.r}" y1="${ly(t)}" y2="${ly(t)}" stroke="var(--grid)"/>`);
+    parts.push(`<text x="${m.l - 8}" y="${ly(t) + 4}" text-anchor="end">${Math.round(t * 100)}%</text>`);
+  }
+  // x ticks (log)
+  const cand = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25];
+  let lastX = -1e9;
+  for (const v of cand) {
+    if (v < lo || v > hi) continue;
+    const x = lx(v); if (x - lastX < 38) continue; lastX = x;
+    parts.push(`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--grid)"/>`);
+    parts.push(`<text x="${x}" y="${m.t + ih + 16}" text-anchor="middle">${state.unit === "nm" && v < 3 ? Math.round(v * 1000) : v}</text>`);
+  }
+  parts.push(`<text x="${m.l + iw / 2}" y="${m.t + ih + 32}" text-anchor="middle">Wavelength (${state.unit === "nm" ? "nm below 3 µm, µm above" : "µm"}, log scale)</text>`);
+  parts.push(`<line x1="${m.l}" x2="${W - m.r}" y1="${ly(0)}" y2="${ly(0)}" stroke="var(--axis)"/>`);
+  // curves (gaps where null)
+  const wl = chartData.wavelength_um;
+  chartData.curves.forEach((c, i) => {
+    let d = "", pen = false;
+    c.T.forEach((t, j) => {
+      if (t == null) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${lx(wl[j]).toFixed(1)},${ly(t).toFixed(1)}`; pen = true;
+    });
+    parts.push(`<path d="${d}" fill="none" stroke="var(${SERIES[i]})" stroke-width="2" stroke-linejoin="round"/>`);
+  });
+  parts.push(`<line id="xh" y1="${m.t}" y2="${m.t + ih}" stroke="var(--text-muted)" stroke-dasharray="3 3" visibility="hidden"/>`);
+  parts.push(`<g id="dots"></g><rect id="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/>`);
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Transmission versus wavelength">
+    <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="7" height="7" fill="var(--band-stop)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--band-stop-line)" stroke-width="1.2"/></pattern></defs>
+    ${parts.join("")}</svg><div id="tip"></div>
+    <table class="sr"><caption>Transmission data</caption><tr><th>λ µm</th>${chartData.curves.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr>
+    ${wl.filter((_, j) => j % 25 === 0).map((w, k) => `<tr><td>${w}</td>${chartData.curves.map((c) => `<td>${pct(c.T[k * 25])}</td>`).join("")}</tr>`).join("")}</table>`;
+  // legend
+  $("#legend").innerHTML = chartData.curves.map((c, i) =>
+    `<span><i style="background:var(${SERIES[i]})"></i>${esc(c.label)}${c.confidence !== "calibrated_transmission" ? " (ranking only)" : ""}
+     <button class="icon" data-rm="${i}" aria-label="Remove curve">✕</button></span>`).join("");
+  document.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { state.plotted.splice(+b.dataset.rm, 1); drawChart(); });
+  // hover: crosshair + tooltip
+  const svg = box.querySelector("svg"), tip = $("#tip"), xh = svg.querySelector("#xh"), dots = svg.querySelector("#dots");
+  svg.querySelector("#hit").addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * (W / r.width);
+    const v = Math.exp(Math.log(lo) + (sx - m.l) / iw * (Math.log(hi) - Math.log(lo)));
+    let j = 0, best = 1e9; wl.forEach((w, k) => { const dd = Math.abs(Math.log(w / v)); if (dd < best) { best = dd; j = k; } });
+    const x = lx(wl[j]);
+    xh.setAttribute("x1", x); xh.setAttribute("x2", x); xh.setAttribute("visibility", "visible");
+    dots.innerHTML = chartData.curves.map((c, i) => c.T[j] == null ? "" :
+      `<circle cx="${x}" cy="${ly(c.T[j])}" r="4.5" fill="var(${SERIES[i]})" stroke="var(--surface-1)" stroke-width="2"/>`).join("");
+    const wlTxt = wl[j] < 3 ? `${Math.round(wl[j] * 1000)} nm (${wl[j].toFixed(3)} µm)` : `${wl[j].toFixed(2)} µm`;
+    tip.innerHTML = `<b>${wlTxt}</b><br>` + chartData.curves.map((c, i) =>
+      `<span class="swatch" style="background:var(${SERIES[i]})"></span>${pct(c.T[j], 2)} <span style="color:var(--text-secondary)">${esc(c.label)}</span>`).join("<br>");
+    tip.style.display = "block";
+    const px = (x / W) * r.width, tw = tip.offsetWidth;
+    tip.style.left = (px + 14 + tw > r.width ? px - tw - 14 : px + 14) + "px";
+    tip.style.top = "30px";
+  });
+  svg.querySelector("#hit").addEventListener("mouseleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); dots.innerHTML = ""; });
+}
+window.addEventListener("resize", () => chartData && state.plotted.length && renderChart(+$("#xlo").value, +$("#xhi").value));
+
+/* ---------- material browser ---------- */
+function showPolyInfo() {
+  const p = state.polymers.find((x) => x.polymer_id === $("#polySel").value);
+  $("#polyInfo").innerHTML = p ? `${p.coverage_um[0]}–${p.coverage_um[1]} µm · ${p.data_tags.map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}` : "";
+  $("#polyInfo").title = p ? p.data_basis : "";
+}
+$("#polySel").onchange = showPolyInfo;
+$("#plotPoly").onclick = () => {
+  const t = +$("#polyT").value;
+  if (!(t > 0)) return;
+  const it = { ids: [$("#polySel").value], thicknesses_mm: [t] };
+  if (!state.plotted.some((p) => key(p) === key(it))) { if (state.plotted.length >= 3) state.plotted.shift(); state.plotted.push(it); }
+  drawChart();
+};
+
+/* ---------- chat ---------- */
+function md(src) {
+  // minimal, escape-first markdown: headings, bold, code, lists, tables, paragraphs
+  const lines = esc(src).split(/\r?\n/), out = [];
+  let i = 0;
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|[^*])\*([^*]+)\*/g, "$1<i>$2</i>");
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?[\s:-]+\|/.test(lines[i + 1])) {
+      const cells = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+      const head = cells(l); i += 2; const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push(`<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      continue;
+    }
+    let h = l.match(/^(#{1,4})\s+(.*)/);
+    if (h) { out.push(`<h3>${inline(h[2])}</h3>`); i++; continue; }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
+      const ordered = /^\s*\d+\./.test(l), items = [];
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) items.push(inline(lines[i++].replace(/^\s*([-*]|\d+\.)\s+/, "")));
+      out.push(`<${ordered ? "ol" : "ul"}>${items.map((x) => `<li>${x}</li>`).join("")}</${ordered ? "ol" : "ul"}>`);
+      continue;
+    }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(l) || !l.trim()) { i++; continue; }
+    out.push(`<p>${inline(l)}</p>`); i++;
+  }
+  return out.join("");
+}
+
+async function ask() {
+  const q = $("#prompt").value.trim();
+  if (!q) return;
+  const btn = $("#askBtn"); btn.disabled = true;
+  $("#answer").innerHTML = '<div class="hint"><span class="spinner"></span>Thinking — a local 9B model can take 30–90 s…</div>';
+  try {
+    const r = await api("/chat", { prompt: q });
+    let html = md(r.answer || "(no answer)");
+    if (r.unsupported_numbers && r.unsupported_numbers.length)
+      html += `<div class="flag">Numbers not found in any tool result: ${esc(r.unsupported_numbers.join(", "))}. Treat them with caution.</div>`;
+    $("#answer").innerHTML = html;
+    loadFromToolCalls(r.tool_calls || []);
+  } catch (e) {
+    $("#answer").innerHTML = `<div class="err">${esc(e.message)}\n\nIs LM Studio's server running with the model loaded? The form below works without the LLM.</div>`;
+  } finally { btn.disabled = false; }
+}
+$("#askBtn").onclick = ask;
+$("#prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask(); });
+
+function loadFromToolCalls(calls) {
+  const last = [...calls].reverse().find((c) => c.tool === "screen_single_polymers" || c.tool === "evaluate_stacked_filters");
+  if (!last) return;
+  let a; try { a = JSON.parse(last.args || "{}"); } catch { return; }
+  setBands("pass", a.pass_bands_um || []); setBands("stop", a.stop_bands_um || []);
+  if (a.min_pass_T != null) $("#minPass").value = +(a.min_pass_T * 100).toFixed(2);
+  if (a.max_stop_T != null) $("#maxStop").value = +(a.max_stop_T * 100).toFixed(3);
+  $("#sensor").value = a.sensor || "";
+  if (a.thicknesses_mm && a.thicknesses_mm.length) { $("#tmin").value = Math.min(...a.thicknesses_mm); $("#tmax").value = Math.max(...a.thicknesses_mm); }
+  else { $("#tmin").value = 0.05; $("#tmax").value = 3; }
+  const mode = last.tool === "evaluate_stacked_filters" ? "stack" : "single";
+  document.querySelector(`[data-mode=${mode}]`).click();
+  runScreen();
+}
+
+/* ---------- init ---------- */
+(async function init() {
+  addBand("pass", 850, 950); addBand("stop", 400, 700);
+  try {
+    const [meta, polys] = await Promise.all([api("/api/meta"), api("/api/polymers")]);
+    state.sensors = meta.sensors; state.polymers = polys;
+    $("#model").textContent = `LLM: ${meta.model}`;
+    for (const s of meta.sensors) $("#sensor").insertAdjacentHTML("beforeend", `<option value="${esc(s.key)}">${esc(s.label)} (${s.low_um}–${s.high_um} µm)</option>`);
+    for (const p of polys) $("#polySel").insertAdjacentHTML("beforeend", `<option value="${esc(p.polymer_id)}">${esc(p.name)}</option>`);
+    showPolyInfo();
+  } catch (e) { $("#specErr").textContent = "Could not reach the server: " + e.message; }
+})();
+</script>
+</body>
+</html>

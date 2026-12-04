@@ -59,6 +59,8 @@ def _score(bands: list[BandResult], spec: FilterSpec, conf: Confidence) -> float
             parts.append(min(1.0, b.mean_T / max(req.min_mean_T, 1e-6)))
         else:
             parts.append(min(1.0, max(req.max_mean_T, 1e-6) / max(b.mean_T, 1e-9)))
+        if b.mean_T is not None and b.coverage < MIN_COVERAGE:
+            parts[-1] *= 0.5 * b.coverage  # partial data: rank below fully covered candidates
     s = float(np.prod(parts) ** (1 / len(parts))) if parts else 0.0
     return round(s * (1.0 if conf is Confidence.calibrated_transmission else 0.5), 4)
 
@@ -100,6 +102,8 @@ def screen_stacks(library: list[Spectrum], spec: FilterSpec, top_k: int = 10,
              for s in pool for d in spec.thicknesses_mm}
     results = []
     for a, b in itertools.combinations(pool, 2):
+        if a.family and a.family == b.family:
+            continue  # two grades of the same polymer add nothing a thicker single sheet doesn't
         best = None
         for da, db in itertools.product(spec.thicknesses_mm, repeat=2):
             try:

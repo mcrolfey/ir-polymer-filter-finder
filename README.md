@@ -5,9 +5,21 @@ tools (`ir_filter.tools`) through three front ends:
 
 | Front end | Use | Run |
 |---|---|---|
+| **Web UI** | ask in plain English, fill in a spec, compare curves | `irff-ui` → opens http://127.0.0.1:8000 |
 | MCP server | LM Studio chat, Claude Desktop/Code | `irff-mcp` |
 | REST API | scripts, other apps | `uvicorn ir_filter.server_api:app --port 8000` → `/docs` |
 | Agent loop | any OpenAI-compatible LLM (LM Studio, vLLM, OpenAI…) | `python -m ir_filter.agent "your request"` |
+
+## Web UI
+`.venv\Scripts\irff-ui` starts the server and opens the browser. One page with:
+- **Ask in plain English** – runs the agent (LM Studio by default); its last search is loaded into the form and re-run.
+- **Filter specification** – pass/stop bands in nm, µm or cm⁻¹, thresholds, detector, thickness range,
+  single sheets or two-sheet stacks. Runs the engine directly, so it works with no LLM loaded.
+- **Results** – per-band mean T, best thickness, verdict, data-basis tags (hover for detail); partial
+  coverage is marked and ranked lower.
+- **Transmission chart** – up to 3 curves on a log wavelength axis with pass/stop bands and the detector
+  range; hover for values. Gaps mean no data, never zero.
+- **Material browser** – plot any library polymer at any thickness.
 
 ## Setup
 ```powershell

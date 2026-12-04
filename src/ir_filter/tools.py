@@ -98,6 +98,17 @@ _FLAG_TEXT = {
 }
 
 
+_FLAG_SHORT = {
+    "nk_derived": "from n,k", "neat_polymer": "neat resin", "coarse_ir_sampling_above_2um": "coarse IR",
+    "ir_only": "IR only", "nir_only": "UV-NIR only", "atr_approximate": "ATR proxy", "synthetic": "SYNTHETIC",
+    "interpolated_gap_0.43_0.48um": "gap 430-480 nm",
+}
+
+
+def _data_tags(flags: list[str]) -> list[str]:
+    return [_FLAG_SHORT.get(f, f) for f in flags]
+
+
 def _data_basis(flags: list[str]) -> str:
     return "; ".join(_FLAG_TEXT.get(f, f) for f in flags)
 
@@ -108,7 +119,9 @@ def _compact(r: CandidateResult) -> dict:
     d["bands"] = [{k: b[k] for k in ("kind", "low_um", "high_um", "coverage", "mean_T", "min_T", "passed", "note")
                    if k in ("mean_T", "passed") or (b.get(k) not in ("", None) and not (k == "coverage" and b[k] >= 1))}
                   for b in d["bands"]]
-    d["data_basis"] = _data_basis(d.pop("flags"))
+    flags = d.pop("flags")
+    d["data_basis"] = _data_basis(flags)
+    d["data_tags"] = _data_tags(flags)
     return d
 
 
@@ -166,3 +179,36 @@ TOOLS = {
     "evaluate_stacked_filters": evaluate_stacked_filters,
     "inspect_polymer_spectrum": inspect_polymer_spectrum,
 }
+
+
+def list_polymers() -> list[dict]:
+    """Library index for the UI (no spectral arrays)."""
+    return [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+             "coverage_um": [round(x, 3) for x in s.coverage_um],
+             "confidence": "calibrated_transmission" if s.calibrated else "relative_proxy",
+             "data_basis": _data_basis(s.flags), "data_tags": _data_tags(s.flags)} for s in get_library().all()]
+
+
+def transmission_curves(items: list[dict], low_um: float = 0.3, high_um: float = 25.0, n: int = 500) -> dict:
+    """T(λ) for one sheet or a stack per item: {"ids": [...], "thicknesses_mm": [...]}.
+
+    Log-spaced grid; points outside an item's data coverage are null, never extrapolated.
+    """
+    from .engine.optics import stack as stack_layers
+    if not (0 < low_um < high_um):
+        raise ValueError("Need 0 < low_um < high_um")
+    grid = np.geomspace(low_um, high_um, n)
+    lib = get_library()
+    out = []
+    for it in items:
+        ids, ds = it["ids"], it["thicknesses_mm"]
+        if len(ids) != len(ds) or not ids:
+            raise ValueError("ids and thicknesses_mm must be the same non-empty length")
+        layers = [sheet_transmission(lib.get(i), float(d)) for i, d in zip(ids, ds)]
+        tr = layers[0] if len(layers) == 1 else stack_layers(layers)
+        T = np.interp(grid, tr.wavelength_um, tr.T)
+        outside = (grid < tr.wavelength_um[0]) | (grid > tr.wavelength_um[-1]) | np.isnan(T)
+        label = " + ".join(f"{lib.get(i).name} {d:g} mm" for i, d in zip(ids, ds))
+        out.append({"label": label, "ids": ids, "thicknesses_mm": ds, "confidence": tr.confidence.value,
+                    "T": [None if o else round(float(t), 5) for t, o in zip(T, outside)]})
+    return {"wavelength_um": [round(float(x), 5) for x in grid], "curves": out}

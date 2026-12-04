@@ -21,6 +21,7 @@ all = ["ir-filter[mcp,api,agent,dev]"]
 
 [project.scripts]
 irff-mcp = "ir_filter.server_mcp.server:main"
+irff-ui = "ir_filter.ui:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ir_filter"]
