@@ -113,3 +113,9 @@ def test_sensor_mismatch_flagged_with_alternatives():
     r = check_bands(guess_sensor("standard silicon CMOS camera"), [(3.0, 5.0)])
     assert not r["all_compatible"]
     assert "mwir_insb" in r["bands"][0]["alternative_sensors"]
+
+
+def test_partial_coverage_reports_metrics_but_never_passes():
+    s = Spectrum("S", "S", np.linspace(2.0, 12.0, 200), np.zeros(200), "transmission", ref_thickness_mm=1)
+    r = band_metrics(sheet_transmission(s, 1.0), PassBand(low_um=8.0, high_um=14.0, min_mean_T=0.1))
+    assert r.mean_T is not None and not r.passed and r.note.startswith("PARTIAL")

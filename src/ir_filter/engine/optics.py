@@ -17,7 +17,7 @@ import numpy as np
 from .models import Confidence, Spectrum
 
 A_SATURATION = 2.5  # measured absorbance above this is treated as detector noise floor
-_EPS = 1e-12
+NK_FLAG = "nk_derived"  # spectrum computed from complex refractive index, not a measured %T
 
 
 def fresnel_R(n: float) -> float:
@@ -36,13 +36,16 @@ def sheet_transmission(spec: Spectrum, thickness_mm: float, include_fresnel: boo
     if thickness_mm <= 0:
         raise ValueError("thickness_mm must be > 0")
     A_meas = spec.absorbance
-    saturated = A_meas >= A_SATURATION
+    # n,k-derived spectra are computed, not detector-limited: no saturation floor.
+    if NK_FLAG in spec.flags:
+        saturated = np.zeros_like(A_meas, dtype=bool)
+    else:
+        saturated = A_meas >= A_SATURATION
 
     if spec.calibrated:
         loss = (1.0 - fresnel_R(spec.refractive_index)) ** 2 if include_fresnel else 1.0
-        T_meas = 10.0 ** (-A_meas)
-        T_int_ref = np.clip(T_meas / loss, _EPS, 1.0)
-        A_int = -np.log10(T_int_ref)
+        # Work in log space so very large absorbances (n,k data: A ~ 1000 at 1 mm) are not clipped.
+        A_int = np.clip(A_meas + np.log10(loss), 0.0, None)
         T = loss * 10.0 ** (-A_int * (thickness_mm / spec.ref_thickness_mm))
         # A saturated point only gives a lower bound on absorbance. Thicker sheet: still
         # (more) blocked, so the bound is safe. Thinner: the true T is unknown.

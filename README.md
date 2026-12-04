@@ -14,9 +14,24 @@ tools (`ir_filter.tools`) through three front ends:
 python -m venv .venv; .venv\Scripts\pip install -e ".[all]"; .venv\Scripts\pytest -q
 ```
 
-With no `IRFF_LIBRARY` set, a **synthetic** demo library is used (entries flagged `synthetic`).
-Build a real one with `ingest.jcamp.read_jcamp` / `ingest.csv_reader.read_csv` → `Library([...]).save("data/processed/lib")`
-and set `IRFF_LIBRARY=data/processed/lib`.
+## Real polymer library
+```powershell
+.venv\Scripts\python scripts\fetch_refractiveindex.py   # ~1 MB of CC0 n,k data
+.venv\Scripts\python scripts\build_library.py
+```
+16 spectra from the [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database)
+(CC0): PMMA (4), PC, PS (2), PET, PVC, PEI, PDMS (5), PE. Transmission is computed from the measured
+extinction coefficient k (alpha = 4*pi*k/lambda), so it is calibrated at **any** thickness, not just a
+reference one. Most sets cover 0.4-20 um (Zhang et al., Appl. Opt. 59, 2337 (2020); JQSRT 252, 107063 (2020)).
+
+Checked against datasheets at 3 mm in the visible: PMMA 91.6 % (~92 %), PC 88.4 % (~88-89 %), PS 86.8 %.
+
+Limits: neat resins only (no pigments, UV stabilisers or fillers); Zhang IR data above 2 um is sampled at
+~0.04 um, so narrow C-H peaks are smoothed; PE data stops at 12.26 um.
+
+The tools load `data/processed/library` automatically. `IRFF_LIBRARY=<dir>` picks another store and
+`IRFF_LIBRARY=demo` forces the synthetic test library. Other formats: `ingest.jcamp.read_jcamp`,
+`ingest.csv_reader.read_csv`, `ingest.nk.read_refractiveindex`.
 
 ## LM Studio
 - **MCP:** add to LM Studio's `mcp.json`:

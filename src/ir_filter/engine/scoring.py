@@ -8,7 +8,8 @@ import numpy as np
 from .models import BandResult, CandidateResult, Confidence, FilterSpec, PassBand, Spectrum, StopBand
 from .optics import Transmission, sheet_transmission, stack
 
-MIN_COVERAGE = 0.95
+MIN_COVERAGE = 0.95  # needed to pass
+MIN_PARTIAL = 0.5  # enough to report metrics (marked partial, never passes)
 _SAMPLES_PER_BAND = 200
 
 
@@ -17,10 +18,11 @@ def band_metrics(tr: Transmission, band: PassBand | StopBand) -> BandResult:
     lo, hi = band.low_um, band.high_um
     d_lo, d_hi = float(tr.wavelength_um[0]), float(tr.wavelength_um[-1])
     coverage = max(0.0, min(hi, d_hi) - max(lo, d_lo)) / (hi - lo)
-    if coverage < MIN_COVERAGE:
+    if coverage < MIN_PARTIAL:
         return BandResult(kind=kind, low_um=lo, high_um=hi, coverage=round(coverage, 3),
                           mean_T=None, min_T=None, max_T=None, passed=False,
-                          note=f"spectrum covers {d_lo:.2f}–{d_hi:.2f} µm only")
+                          note=f"no data: spectrum covers {d_lo:.2f}-{d_hi:.2f} um only")
+    partial = coverage < MIN_COVERAGE
     grid = np.linspace(max(lo, d_lo), min(hi, d_hi), _SAMPLES_PER_BAND)
     T = np.interp(grid, tr.wavelength_um, tr.T)
     sat = np.interp(grid, tr.wavelength_um, tr.saturated.astype(float)) > 0.5
@@ -38,6 +40,10 @@ def band_metrics(tr: Transmission, band: PassBand | StopBand) -> BandResult:
         passed = mean_T >= band.min_mean_T and min_T >= band.min_floor_T
     else:
         passed = mean_T <= band.max_mean_T
+    if partial:
+        passed = False
+        note = (f"PARTIAL: data covers only {coverage:.0%} of band ({max(lo, d_lo):.2f}-{min(hi, d_hi):.2f} um); "
+                f"metrics are for that part; rest unknown. " + note).strip()
     return BandResult(kind=kind, low_um=lo, high_um=hi, coverage=round(coverage, 3),
                       mean_T=round(mean_T, 4), min_T=round(min_T, 4), max_T=round(max_T, 4),
                       saturated_fraction=round(float(sat.mean()), 3), passed=passed, note=note)
@@ -76,7 +82,8 @@ def screen_single(library: list[Spectrum], spec: FilterSpec, top_k: int = 10) ->
     results = []
     for s in _eligible(library, spec):
         best = max((_evaluate(sheet_transmission(s, d, spec.include_fresnel), spec, [s], [d])
-                    for d in spec.thicknesses_mm), key=lambda r: (r.passed_all, r.score))
+                    for d in spec.thicknesses_mm), key=lambda r: (r.passed_all, r.score, r.thicknesses_mm[0]))
+        # ties go to the thicker (stiffer, easier to source) sheet
         results.append(best)
     results.sort(key=lambda r: (r.passed_all, r.score), reverse=True)
     return results[:top_k]

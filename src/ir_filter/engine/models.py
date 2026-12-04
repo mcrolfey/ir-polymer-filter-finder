@@ -89,7 +89,7 @@ class FilterSpec(BaseModel):
     pass_bands: list[PassBand] = Field(default_factory=list)
     stop_bands: list[StopBand] = Field(default_factory=list)
     sensor: str | None = Field(None, description="Key from the sensor table, e.g. 'silicon_no_ir_cut'")
-    thicknesses_mm: list[float] = Field(default_factory=lambda: [0.5, 1.0, 2.0, 3.0])
+    thicknesses_mm: list[float] = Field(default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0])
     include_fresnel: bool = True
     allow_relative_proxy: bool = Field(True, description="Include ATR/uncalibrated spectra (ranked lower)")
 

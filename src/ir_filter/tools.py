@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -19,11 +20,21 @@ from .ingest.synthetic import demo_library
 from .store import Library
 
 
+DEFAULT_LIBRARY = Path(__file__).resolve().parents[2] / "data" / "processed" / "library"
+
+
 @lru_cache(maxsize=1)
 def get_library() -> Library:
-    """IRFF_LIBRARY=<dir> loads a saved store; otherwise the synthetic demo library."""
+    """Load, in order: IRFF_LIBRARY=<dir> | data/processed/library (scripts/build_library.py)
+    | the synthetic demo library. IRFF_LIBRARY=demo forces the demo."""
     root = os.environ.get("IRFF_LIBRARY")
-    return Library.load(root) if root else Library(demo_library())
+    if root == "demo":
+        return Library(demo_library())
+    if root:
+        return Library.load(root)
+    if (DEFAULT_LIBRARY / "index.sqlite").exists():
+        return Library.load(DEFAULT_LIBRARY)
+    return Library(demo_library())
 
 
 def parse_filter_request(text: str) -> dict:
@@ -75,23 +86,41 @@ def build_spec(pass_bands_um: list[list[float]] | None = None, stop_bands_um: li
     )
 
 
+_FLAG_TEXT = {
+    "nk_derived": "computed from measured complex refractive index (n,k) of the bulk polymer; valid at any thickness",
+    "neat_polymer": "unpigmented, unfilled resin; commercial sheet additives/UV stabilisers not included",
+    "coarse_ir_sampling_above_2um": "IR data sampled at ~0.04 um above 2 um, so narrow absorption peaks are smoothed",
+    "ir_only": "no data below ~1.3-2.5 um",
+    "atr_approximate": "ATR spectrum: relative ranking only, not real transmittance",
+    "synthetic": "SYNTHETIC test data, not a real material",
+}
+
+
+def _data_basis(flags: list[str]) -> str:
+    return "; ".join(_FLAG_TEXT.get(f, f) for f in flags)
+
+
 def _compact(r: CandidateResult) -> dict:
     """Trimmed result so tool output fits a small model's context."""
     d = r.model_dump(mode="json")
-    d["bands"] = [{k: b[k] for k in ("kind", "low_um", "high_um", "mean_T", "min_T", "passed", "note") if b.get(k) not in ("", None) or k in ("mean_T", "passed")}
+    d["bands"] = [{k: b[k] for k in ("kind", "low_um", "high_um", "coverage", "mean_T", "min_T", "passed", "note")
+                   if k in ("mean_T", "passed") or (b.get(k) not in ("", None) and not (k == "coverage" and b[k] >= 1))}
                   for b in d["bands"]]
+    d["data_basis"] = _data_basis(d.pop("flags"))
     return d
 
 
 def screen_spec(fs: FilterSpec, top_k: int = 5) -> dict:
     res = screen_single(get_library().all(), fs, top_k=top_k)
-    return {"sensor_check": _with_gate(fs), "candidates": [_compact(r) for r in res],
+    return {"thicknesses_tested_mm": fs.thicknesses_mm, "sensor_check": _with_gate(fs),
+            "candidates": [_compact(r) for r in res],
             "any_passed": any(r.passed_all for r in res)}
 
 
 def stack_spec(fs: FilterSpec, top_k: int = 5) -> dict:
     res = screen_stacks(get_library().all(), fs, top_k=top_k)
-    return {"sensor_check": _with_gate(fs), "stacks": [_compact(r) for r in res],
+    return {"thicknesses_tested_mm": fs.thicknesses_mm, "sensor_check": _with_gate(fs),
+            "stacks": [_compact(r) for r in res],
             "any_passed": any(r.passed_all for r in res)}
 
 
@@ -118,7 +147,7 @@ def inspect_polymer_spectrum(polymer_id: str, thickness_mm: float = 1.0, n_featu
     return {
         "polymer_id": s.polymer_id, "name": s.name, "family": s.family, "additives": s.additives,
         "source": s.source, "mode": s.mode.value, "ref_thickness_mm": s.ref_thickness_mm,
-        "coverage_um": list(s.coverage_um), "flags": s.flags, "confidence": tr.confidence.value,
+        "coverage_um": list(s.coverage_um), "data_basis": _data_basis(s.flags), "confidence": tr.confidence.value,
         "absorption_features": [{"wavelength_um": round(float(s.wavelength_um[i]), 3),
                                  "wavenumber_cm-1": round(1e4 / float(s.wavelength_um[i]), 1),
                                  "absorbance": round(float(A[i]), 3)} for i in sorted(peaks)],

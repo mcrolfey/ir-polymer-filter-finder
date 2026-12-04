@@ -21,6 +21,10 @@ SYSTEM_PROMPT = """You help choose polymer sheets as optical filters. You never 
 Rules:
 - Every transmittance, wavelength, thickness or score you state must appear in a tool result from this conversation.
 - Start with parse_filter_request. If it reports a sensor mismatch, say so first and propose compatible detectors or bands.
+- Only use the bands the user asked for. Never add stop or pass bands of your own.
+- Each candidate's best thickness is chosen from thicknesses_tested_mm; report it as such.
+- Describe the data source using each candidate's data_basis text, not your own assumptions.
+- A band note starting with PARTIAL means data only covers part of the band: say so.
 - If no single polymer passes, call evaluate_stacked_filters.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
@@ -34,7 +38,7 @@ _SPEC_PROPS = {
     "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
     "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
     "sensor": {"type": "string", "enum": sorted(SENSORS)},
-    "thicknesses_mm": {"type": "array", "items": {"type": "number"}, "description": "Thicknesses to try. Default [0.5, 1, 2, 3]"},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"}, "description": "Thicknesses to try. Omit unless the user limits thickness. Default 0.05-3 mm sweep"},
     "top_k": {"type": "integer"},
 }
 

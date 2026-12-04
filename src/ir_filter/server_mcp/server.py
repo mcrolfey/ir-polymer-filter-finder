@@ -12,6 +12,7 @@ from .. import tools
 INSTRUCTIONS = """Polymer IR filter screening. All numbers must come from these tools.
 Workflow: parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> inspect_polymer_spectrum for the top picks.
+Only use the bands the user asked for. Describe data sources with each candidate's data_basis.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
 
 mcp = MCPServer("ir-filter", instructions=INSTRUCTIONS)
