@@ -41,9 +41,25 @@ Checked against datasheets at 3 mm in the visible: PMMA 91.6 % (~92 %), PC 88.4 
 
 Checked: 50 um Kapton 53 % at 500 nm and 83 % in the NIR (amber film); EVA S88 blocks UV, S87 passes it.
 
-Not included: formula-only datasets (n without k, cannot give absorption), far-IR (>25 um) and
-thin-film resist data, and the Open Specy FTIR library (R/AWS-only, data licence not stated, mostly
-ATR and derivative-processed).
+### Ranking-only open FTIR data (optional, 27 more entries -> 46 total)
+```powershell
+.venv\Scripts\python -I scripts\fetch_ftir_datasets.py --only ftir_plastics penso   # ~266 MB
+.venv\Scripts\python scripts\build_library.py
+```
+- **FTIR-Plastics** (Zenodo 10.5281/zenodo.10736650, CC-BY 4.0): consumer PET, HDPE, LDPE, PP, PS, PVC,
+  2.5-25 um; robust median of up to 500 replicates per polymer. IDs `PP-FTIRPLASTICS` etc.
+- **Penso FTIR_Spectra** (Zenodo 10.5281/zenodo.19355069, CC-BY 4.0): 21 PET/HDPE/PP consumer items,
+  1.05-2.58 um NIR, with colour/opacity/product metadata. IDs `PP-PENSO-1` etc.
+
+Sample thickness is unknown, so these are `relative_proxy`: they can rank candidates but never pass a
+numeric spec. Use `find_polymers("polypropylene")` to look IDs up.
+
+Kozloski et al. (Dryad 10.5061/dryad.f1vhhmh59, CC0): Dryad's API needs a login token, so download it in a
+browser into `data/raw/kozloski_dryad/` if wanted (no adapter yet).
+
+Not included: formula-only datasets (n without k), far-IR (>25 um) and thin-film resist data; Open Specy,
+FLOPP/FLOPP-e, siMPle, PLoPP/BLoP and MIQALab (ATR or derivative-processed microplastic ID libraries,
+mixed or unstated licences); NIST/SDBS/SpectraBase (terms forbid bulk download); PubChem (no IR spectra).
 
 Limits: neat resins only (no pigments, UV stabilisers or fillers); Zhang IR data above 2 um is sampled at
 ~0.04 um, so narrow C-H peaks are smoothed; PE data stops at 12.26 um.
