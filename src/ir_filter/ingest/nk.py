@@ -36,21 +36,40 @@ def parse_refractiveindex_yml(text: str) -> dict:
             continue
         if current:
             blocks[current] += line + "\n"
-    if "tabulated nk" not in blocks.get("DATA", ""):
-        raise ValueError("Only 'tabulated nk' datasets are supported")
-    rows = []
-    for line in blocks["DATA"].splitlines():
-        parts = line.split()
-        if len(parts) == 3:
-            try:
-                rows.append([float(p) for p in parts])
-            except ValueError:
-                continue
-    if len(rows) < 2:
-        raise ValueError("No n,k rows found")
-    arr = np.array(rows)
+    # DATA holds one or more "- type: <kind>" entries: "tabulated nk" (λ n k), or separate
+    # "tabulated n" (λ n) and "tabulated k" (λ k). Formula entries carry no k and are skipped.
+    tables: dict[str, np.ndarray] = {}
+    for entry in re.split(r"^\s*-\s*type:\s*", blocks.get("DATA", ""), flags=re.M)[1:]:
+        kind = entry.splitlines()[0].strip()
+        width = {"tabulated nk": 3, "tabulated n": 2, "tabulated k": 2}.get(kind)
+        if not width:
+            continue
+        rows = []
+        for line in entry.splitlines()[1:]:
+            parts = line.split()
+            if len(parts) == width:
+                try:
+                    rows.append([float(p) for p in parts])
+                except ValueError:
+                    continue
+        if len(rows) >= 2:
+            arr = np.array(rows)
+            tables[kind] = arr[np.argsort(arr[:, 0])]
+    if "tabulated nk" in tables:
+        t = tables["tabulated nk"]
+        wl, n, k = t[:, 0], t[:, 1], t[:, 2]
+    elif "tabulated k" in tables:
+        t = tables["tabulated k"]
+        wl, k = t[:, 0], t[:, 1]
+        if "tabulated n" in tables:
+            tn = tables["tabulated n"]
+            n = np.interp(wl, tn[:, 0], tn[:, 1])  # clamps to end values outside the n range
+        else:
+            n = np.full_like(wl, np.nan)  # caller must supply n_fallback
+    else:
+        raise ValueError("No tabulated k data (formula/n-only datasets cannot give absorption)")
     clean = lambda s: re.sub(r"<[^>]+>", "", s or "").strip()
-    return {"wavelength_um": arr[:, 0], "n": arr[:, 1], "k": arr[:, 2],
+    return {"wavelength_um": wl, "n": n, "k": k,
             "references": clean(blocks.get("REFERENCES")), "comments": clean(blocks.get("COMMENTS"))}
 
 
@@ -64,8 +83,9 @@ def nk_to_spectrum(wavelength_um, n, k, *, polymer_id: str, name: str, family: s
     # Representative n for the Fresnel loss: transparent points, preferring the visible/NIR
     # (n dips near strong IR bands, which would bias a whole-range median low).
     clear = k < K_TRANSPARENT
+    # Only when the data really starts in the visible: IR-only sets can have edge artefacts near 2 um.
     vis_nir = clear & (wl <= 2.5)
-    pick = vis_nir if vis_nir.sum() >= 5 else clear
+    pick = vis_nir if (wl.min() < 1.0 and vis_nir.sum() >= 5) else clear
     n_rep = float(np.median(n[pick])) if pick.any() else float(np.median(n))
     alpha_per_um = 4 * np.pi * k / wl
     A_int = alpha_per_um * (REF_THICKNESS_MM * 1000.0) / np.log(10)

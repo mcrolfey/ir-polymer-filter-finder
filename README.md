@@ -19,12 +19,19 @@ python -m venv .venv; .venv\Scripts\pip install -e ".[all]"; .venv\Scripts\pytes
 .venv\Scripts\python scripts\fetch_refractiveindex.py   # ~1 MB of CC0 n,k data
 .venv\Scripts\python scripts\build_library.py
 ```
-16 spectra from the [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database)
-(CC0): PMMA (4), PC, PS (2), PET, PVC, PEI, PDMS (5), PE. Transmission is computed from the measured
+19 spectra from the [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database)
+(CC0): PMMA (4), PC, PS (2), PET, PVC, PEI, PDMS (5), PE, Kapton polyimide (0.48-20 um),
+and two EVA encapsulants (EVASKY S87 UV-transmitting, S88 UV-blocking; 0.25-2.5 um). Transmission is computed from the measured
 extinction coefficient k (alpha = 4*pi*k/lambda), so it is calibrated at **any** thickness, not just a
 reference one. Most sets cover 0.4-20 um (Zhang et al., Appl. Opt. 59, 2337 (2020); JQSRT 252, 107063 (2020)).
 
 Checked against datasheets at 3 mm in the visible: PMMA 91.6 % (~92 %), PC 88.4 % (~88-89 %), PS 86.8 %.
+
+Checked: 50 um Kapton 53 % at 500 nm and 83 % in the NIR (amber film); EVA S88 blocks UV, S87 passes it.
+
+Not included: formula-only datasets (n without k, cannot give absorption), far-IR (>25 um) and
+thin-film resist data, and the Open Specy FTIR library (R/AWS-only, data licence not stated, mostly
+ATR and derivative-processed).
 
 Limits: neat resins only (no pigments, UV stabilisers or fillers); Zhang IR data above 2 um is sampled at
 ~0.04 um, so narrow C-H peaks are smoothed; PE data stops at 12.26 um.

@@ -12,28 +12,32 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-BASE = "https://raw.githubusercontent.com/polyanskiy/refractiveindex.info-database/main/database/data/organic/"
+BASE = "https://raw.githubusercontent.com/polyanskiy/refractiveindex.info-database/main/database/data/"
 OUT = Path(__file__).resolve().parents[1] / "data" / "raw" / "refractiveindex"
 
-# (local file name, path under data/organic/)
+# (local file name, path under database/data/)
 DATASETS = [
-    ("PMMA_Zhang-Mitsubishi.yml", "(C5H8O2)n - poly(methyl methacrylate)/nk/Zhang-Mitsubishi.yml"),
-    ("PMMA_Zhang-Tomson.yml", "(C5H8O2)n - poly(methyl methacrylate)/nk/Zhang-Tomson.yml"),
-    ("PMMA_Tsuda-BB.yml", "(C5H8O2)n - poly(methyl methacrylate)/nk/Tsuda-BB.yml"),
-    ("PMMA_Tsuda-LD.yml", "(C5H8O2)n - poly(methyl methacrylate)/nk/Tsuda-LD.yml"),
-    ("PC_Zhang.yml", "(C16H14O3)n - polycarbonate/nk/Zhang.yml"),
-    ("PS_Zhang.yml", "(C8H8)n - polystyrene/nk/Zhang.yml"),
-    ("PS_Myers.yml", "(C8H8)n - polystyrene/nk/Myers.yml"),
-    ("PET_Zhang.yml", "(C10H8O4)n - polyethylene terephthalate/nk/Zhang.yml"),
-    ("PVC_Zhang.yml", "(C2H3Cl)n - polyvinyl chloride/nk/Zhang.yml"),
-    ("PEI_Zhang.yml", "(C37H24O6N2)n - polyetherimide/nk/Zhang.yml"),
-    ("PDMS_Zhang-5-1.yml", "(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-5-1.yml"),
-    ("PDMS_Zhang-10-1.yml", "(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-10-1.yml"),
-    ("PDMS_Zhang-15-1.yml", "(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-15-1.yml"),
-    ("PDMS_Zhang-20-1.yml", "(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-20-1.yml"),
-    ("PDMS_Querry-NIR.yml", "(C2H6OSi)n - polydimethylsiloxane/nk/Querry-NIR.yml"),
-    ("PDMS_Querry-IR.yml", "(C2H6OSi)n - polydimethylsiloxane/nk/Querry-IR.yml"),
-    ("PE_David.yml", "(C2H4)n - polyethylene/nk/David.yml"),
+    ("PMMA_Zhang-Mitsubishi.yml", "organic/(C5H8O2)n - poly(methyl methacrylate)/nk/Zhang-Mitsubishi.yml"),
+    ("PMMA_Zhang-Tomson.yml", "organic/(C5H8O2)n - poly(methyl methacrylate)/nk/Zhang-Tomson.yml"),
+    ("PMMA_Tsuda-BB.yml", "organic/(C5H8O2)n - poly(methyl methacrylate)/nk/Tsuda-BB.yml"),
+    ("PMMA_Tsuda-LD.yml", "organic/(C5H8O2)n - poly(methyl methacrylate)/nk/Tsuda-LD.yml"),
+    ("PC_Zhang.yml", "organic/(C16H14O3)n - polycarbonate/nk/Zhang.yml"),
+    ("PS_Zhang.yml", "organic/(C8H8)n - polystyrene/nk/Zhang.yml"),
+    ("PS_Myers.yml", "organic/(C8H8)n - polystyrene/nk/Myers.yml"),
+    ("PET_Zhang.yml", "organic/(C10H8O4)n - polyethylene terephthalate/nk/Zhang.yml"),
+    ("PVC_Zhang.yml", "organic/(C2H3Cl)n - polyvinyl chloride/nk/Zhang.yml"),
+    ("PEI_Zhang.yml", "organic/(C37H24O6N2)n - polyetherimide/nk/Zhang.yml"),
+    ("PDMS_Zhang-5-1.yml", "organic/(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-5-1.yml"),
+    ("PDMS_Zhang-10-1.yml", "organic/(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-10-1.yml"),
+    ("PDMS_Zhang-15-1.yml", "organic/(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-15-1.yml"),
+    ("PDMS_Zhang-20-1.yml", "organic/(C2H6OSi)n - polydimethylsiloxane/nk/Zhang-20-1.yml"),
+    ("PDMS_Querry-NIR.yml", "organic/(C2H6OSi)n - polydimethylsiloxane/nk/Querry-NIR.yml"),
+    ("PDMS_Querry-IR.yml", "organic/(C2H6OSi)n - polydimethylsiloxane/nk/Querry-IR.yml"),
+    ("PE_David.yml", "organic/(C2H4)n - polyethylene/nk/David.yml"),
+    ("Kapton_French.yml", "other/commercial polymers/Kapton/nk/French.yml"),
+    ("Kapton_Zhang.yml", "other/commercial polymers/Kapton/nk/Zhang.yml"),
+    ("EVA_EVASKY-S87_Vogt.yml", "other/commercial polymers/EVASKY S87/nk/Vogt.yml"),
+    ("EVA_EVASKY-S88_Vogt.yml", "other/commercial polymers/EVASKY S88/nk/Vogt.yml"),
 ]
 
 

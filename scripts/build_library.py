@@ -37,6 +37,9 @@ CATALOGUE = [
     ("PDMS-ZHANG-20-1", "PDMS silicone, 20:1 cure", "silicone", ["PDMS_Zhang-20-1.yml"], []),
     ("PDMS-QUERRY", "PDMS silicone (Querry)", "silicone", ["PDMS_Querry-NIR.yml", "PDMS_Querry-IR.yml"], []),
     ("PE-DAVID", "Polyethylene (PE)", "polyolefin", ["PE_David.yml"], ["ir_only"]),
+    ("KAPTON", "Kapton polyimide film (amber)", "polyimide", ["Kapton_French.yml", "Kapton_Zhang.yml"], []),
+    ("EVA-EVASKY-S87", "EVA encapsulant (EVASKY S87)", "polyolefin copolymer", ["EVA_EVASKY-S87_Vogt.yml"], ["nir_only"]),
+    ("EVA-EVASKY-S88", "EVA encapsulant (EVASKY S88)", "polyolefin copolymer", ["EVA_EVASKY-S88_Vogt.yml"], ["nir_only"]),
 ]
 
 

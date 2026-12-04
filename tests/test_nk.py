@@ -60,3 +60,22 @@ def test_real_library_matches_known_visible_transmission():
 
     assert vis("PMMA-ZHANG-MITSUBISHI") == pytest.approx(0.92, abs=0.02)  # datasheet ~92 %
     assert vis("PC-ZHANG") == pytest.approx(0.885, abs=0.02)  # datasheet ~88-89 %
+
+
+SPLIT = """DATA:
+  - type: tabulated n
+    data: |
+        0.4 1.80
+        1.0 1.70
+  - type: tabulated k
+    data: |
+        0.5 1.0E-03
+        0.8 2.0E-05
+"""
+
+
+def test_split_n_and_k_blocks_interpolate_n_onto_k_grid():
+    d = parse_refractiveindex_yml(SPLIT)
+    assert list(d["wavelength_um"]) == [0.5, 0.8]
+    assert d["n"] == pytest.approx([1.7833, 1.7333], abs=1e-3)
+    assert d["k"] == pytest.approx([1e-3, 2e-5])
