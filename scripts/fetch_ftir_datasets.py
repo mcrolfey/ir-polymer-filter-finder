@@ -78,6 +78,9 @@ def main() -> int:
         (d / "SOURCE.txt").write_text(f"{cite}\nLicence: {licence}\n", encoding="utf-8")
         for url, fname, md5 in files:
             dest = d / fname
+            if not dest.exists() and name == "kozloski_dryad":
+                print(f"skip {name}/{fname}: Dryad needs a browser download (bot check); save it to {d}")
+                continue
             if not dest.exists():
                 print(f"downloading {name}/{fname} ...", flush=True)
                 _download(url, dest)

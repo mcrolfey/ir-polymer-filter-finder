@@ -96,3 +96,20 @@ def test_robust_median_drops_blank_replicates():
     blank = [np.full(50, 101.0) + np.random.default_rng(99 + i).normal(0, 0.5, 50) for i in range(15)]
     med, used = robust_median(np.array(good + blank))
     assert used == 20 and med.min() < 65
+
+
+def test_kozloski_reader_skips_duplicate_folders(tmp_path):
+    from ir_filter.ingest.open_ftir import read_kozloski
+    rows = "\n".join(f"{x},{0.1 + 0.5 * np.exp(-((x - 2900) / 30) ** 2) + 0.0001 * i}"
+                     for i, x in enumerate(np.linspace(675, 4000, 200)))
+    for folder in ("PP", "PTFE", "Cotton"):
+        (tmp_path / folder).mkdir()
+        for k in range(6):
+            (tmp_path / folder / f"PP_{k}.CSV").write_text('"wavenumber","intensity"\n' + rows)
+    spectra, skipped = read_kozloski(tmp_path, "test")
+    assert [s.polymer_id for s in spectra] == ["PP-KOZLOSKI"]  # Cotton not a polymer, PTFE duplicates PP
+    assert any("PTFE" in m for m in skipped)
+    s = spectra[0]
+    assert s.ref_thickness_mm is None and "microparticle" in s.flags
+    assert np.all(np.diff(s.wavelength_um) > 0) and s.absorbance.min() >= 0
+    assert abs(s.wavelength_um[np.argmax(s.absorbance)] - 1e4 / 2900) < 0.05

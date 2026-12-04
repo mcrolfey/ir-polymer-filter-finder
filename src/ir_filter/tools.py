@@ -98,7 +98,8 @@ _FLAG_TEXT = {
     "synthetic": "SYNTHETIC test data, not a real material",
     "uncalibrated_thickness": "measured spectrum with unknown sample thickness: RANKING ONLY, the %T shown is a relative proxy, not a real transmittance",
     "consumer_plastic": "real consumer product, grade and additives unknown",
-    "mid_ir_only": "data covers 2.5-25 um only",
+    "mid_ir_only": "mid-IR data only (from 2.5 um); says nothing about visible/NIR",
+    "microparticle": "measured on microscope particles/fibres (uFTIR), not sheet stock",
     "nir_reflectance_like": "portable NIR FTIR, 1.05-2.58 um, baseline-referenced absorbance",
     "pigmented_or_opaque": "coloured and/or opaque product: pigments/fillers dominate, scattering likely",
 }
@@ -109,7 +110,7 @@ _FLAG_SHORT = {
     "ir_only": "IR only", "nir_only": "UV-NIR only", "atr_approximate": "ATR proxy", "synthetic": "SYNTHETIC",
     "interpolated_gap_0.43_0.48um": "gap 430-480 nm",
     "uncalibrated_thickness": "ranking only", "consumer_plastic": "consumer product",
-    "mid_ir_only": "mid-IR only", "nir_reflectance_like": "NIR 1.05-2.6 um", "pigmented_or_opaque": "pigmented/opaque",
+    "mid_ir_only": "mid-IR only", "nir_reflectance_like": "NIR 1.05-2.6 um", "pigmented_or_opaque": "pigmented/opaque", "microparticle": "uFTIR particles",
 }
 
 

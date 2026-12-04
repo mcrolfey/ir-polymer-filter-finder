@@ -162,3 +162,63 @@ def read_penso(root: str | Path, source: str) -> tuple[list[Spectrum], list[str]
             family=_FAMILY[poly], additives=f"{colour}; {opacity}; product: {desc}",
             source=f"{source}; sample {poly}_{idx}, nominal thickness {thick}", flags=flags))
     return out, skipped
+
+
+# ---------------------------------------------------------------- Kozloski (Dryad)
+# uFTIR test spectra, Kozloski, Cowger & Arienzo 2024, Dryad doi:10.5061/dryad.f1vhhmh59 (CC0).
+# One folder per material, one 'wavenumber,intensity' CSV per particle (675-4000 cm-1, absorbance a.u.).
+# Natural materials (cotton, wool, ...) are skipped: not filter candidates.
+_KOZ = {  # folder: (id stem, name, family)
+    "ABS": ("ABS", "ABS", "styrenic"),
+    "Cellulose_acetate": ("CA", "Cellulose acetate", "cellulosic"),
+    "HDPE": ("HDPE", "High-density polyethylene (HDPE)", "polyolefin"),
+    "Kydex": ("KYDEX", "Kydex (acrylic/PVC alloy)", "vinyl"),
+    "LDPE": ("LDPE", "Low-density polyethylene (LDPE)", "polyolefin"),
+    "Nylon_fibers": ("PA-FIBER", "Nylon fibres", "polyamide"),
+    "Nylon_fragments": ("PA-FRAG", "Nylon fragments", "polyamide"),
+    "PC": ("PC", "Polycarbonate", "polycarbonate"),
+    "PET_fibers": ("PET-FIBER", "PET fibres", "polyester"),
+    "PET_fragments": ("PET-FRAG", "PET fragments", "polyester"),
+    "PP": ("PP", "Polypropylene (PP)", "polyolefin"),
+    "PS": ("PS", "Polystyrene", "styrenic"),
+    "PTFE": ("PTFE", "PTFE", "fluoropolymer"),
+    "PVC": ("PVC", "PVC", "vinyl"),
+}
+
+
+def _read_xy(path: Path) -> np.ndarray:
+    return np.loadtxt(path, delimiter=",", skiprows=1)
+
+
+def read_kozloski(root: str | Path, source: str) -> tuple[list[Spectrum], list[str]]:
+    """Robust-median spectrum per synthetic-polymer folder. Folders whose files duplicate another
+    folder's (the published zip has PC = nylon fragments and PTFE = polystyrene) are skipped."""
+    root = Path(root)
+    out, skipped, seen = [], [], {}
+    for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        if d.name not in _KOZ:
+            continue
+        files = sorted(d.glob("*.[cC][sS][vV]"))
+        if not files:
+            skipped.append(f"{d.name}: no CSV files")
+            continue
+        fingerprint = b"".join(f.read_bytes() for f in files)
+        if fingerprint in seen:
+            skipped.append(f"{d.name}: files identical to {seen[fingerprint]}/ (mislabelled in source), skipped")
+            continue
+        seen[fingerprint] = d.name
+        arrs = [_read_xy(f) for f in files]
+        x = arrs[0][:, 0]
+        Y = np.array([np.interp(x, a[:, 0], a[:, 1]) for a in arrs])
+        med, n_used = robust_median(Y)
+        A = np.clip(med - np.percentile(med, 5), 0, None)  # baseline offset -> 0
+        stem, name, fam = _KOZ[d.name]
+        wl = 1e4 / x
+        order = np.argsort(wl)
+        out.append(Spectrum(
+            polymer_id=f"{stem}-KOZLOSKI", name=f"{name} (uFTIR microparticles)",
+            wavelength_um=wl[order], absorbance=A[order], mode=MeasurementMode.transmission,
+            ref_thickness_mm=None, family=fam, additives="consumer/environmental particles, grade unknown",
+            source=f"{source}; median of {n_used}/{len(files)} particles",
+            flags=[UNCAL, "consumer_plastic", "mid_ir_only", "microparticle"]))
+    return out, skipped
