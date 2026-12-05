@@ -1,105 +1,378 @@
 # IR-Polymer Filter Finder
 
-Deterministic polymer IR filter screening (`ir_filter.engine`, no LLM calls), exposed as one set of
-tools (`ir_filter.tools`) through three front ends:
+**Find plastic sheets that work as optical filters.** Tell it which wavelengths should get through (pass
+bands) and which should be blocked (stop bands), and it screens a library of measured polymer spectra to
+find the best single sheet or two-sheet stack, and the thickness to use.
 
-| Front end | Use | Run |
-|---|---|---|
-| **Web UI** | ask in plain English, fill in a spec, compare curves | `irff-ui` → opens http://127.0.0.1:8000 |
-| MCP server | LM Studio chat, Claude Desktop/Code | `irff-mcp` |
-| REST API | scripts, other apps | `uvicorn ir_filter.server_api:app --port 8000` → `/docs` |
-| Agent loop | any OpenAI-compatible LLM (LM Studio, vLLM, OpenAI…) | `python -m ir_filter.agent "your request"` |
+It is built for cheap, quick filters for cameras and sensors: for example a piece of acrylic in front of a
+thermal camera, or an amber film that blocks visible light but passes near-infrared to a modified webcam.
 
-## Web UI
-`.venv\Scripts\irff-ui` starts the server and opens the browser. One page with:
-- **Ask in plain English** – runs the agent (LM Studio by default); its last search is loaded into the form and re-run.
-- **Filter specification** – pass/stop bands in nm, µm or cm⁻¹, thresholds, detector, thickness range,
-  single sheets or two-sheet stacks. Runs the engine directly, so it works with no LLM loaded.
-- **Results** – per-band mean T, best thickness, verdict, data-basis tags (hover for detail); partial
-  coverage is marked and ranked lower.
-- **Transmission chart** – up to 3 curves on a log wavelength axis with pass/stop bands and the detector
-  range; hover for values. Gaps mean no data, never zero.
-- **Ask LLM** (under the spec form) - fill in the form, optionally add notes or a question, and press Ask LLM.
-  The engine screens the spec first (single sheets + two-sheet stacks) and computes a fact sheet: per-option
-  pass/fail margins, the comparison table, trade-offs and the verdict. The LLM only writes the explanation from
-  those facts (`agent.analyse_spec`, `POST /api/ask_spec`), so a 9B local model gives an exact, consistent report.
-- **Material browser** – plot any library polymer at any thickness.
-
-## Setup
-```powershell
-python -m venv .venv; .venv\Scripts\pip install -e ".[all]"; .venv\Scripts\pytest -q
+```
+"Pass 850-950 nm, block 400-700 nm, full-spectrum silicon camera"
+        │
+        ▼
+  ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
+  │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
+  │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
+  │  58 measured spectra)    │                           │ in every band, pass / fail    │
+  └──────────────────────────┘                           └──────────────────────────────┘
+        ▲                                                            │
+        │ optional: a local LLM turns plain English into a spec      ▼
+        │ and explains the results, but never calculates them    Web UI · MCP · REST API
 ```
 
-## Real polymer library
+**The key design rule: the LLM never does the optics.** All numbers come from a deterministic engine.
+The language model (by default `qwen/qwen3.5-9b` running locally in LM Studio) only reads your request and
+explains the engine's results. Any number it writes that is not in the engine's output is flagged.
+
+---
+
+## Contents
+1. [What it can answer](#what-it-can-answer)
+2. [Quick start](#quick-start)
+3. [Using the web UI](#using-the-web-ui)
+4. [Reading the results](#reading-the-results)
+5. [Using it with LM Studio](#using-it-with-lm-studio)
+6. [The material library](#the-material-library)
+7. [Supported detectors](#supported-detectors)
+8. [How the physics works](#how-the-physics-works)
+9. [How the LLM is kept honest](#how-the-llm-is-kept-honest)
+10. [REST API](#rest-api)
+11. [Configuration](#configuration)
+12. [Project layout](#project-layout)
+13. [Limitations](#limitations)
+
+---
+
+## What it can answer
+
+- *"Which plastic passes 8–14 µm for a microbolometer thermal camera?"*
+- *"I want a film that blocks blue light below 500 nm but passes 850–950 nm for a full-spectrum camera."*
+- *"How does polypropylene compare with PMMA for passing 1.5–1.65 µm to an InGaAs camera?"*
+- *"No single sheet works: what about stacking two?"*
+
+For each candidate you get the best thickness (chosen from the range you allow), the mean transmission in
+each band, whether it meets your spec, and how trustworthy the data behind it is.
+
+---
+
+## Quick start
+
+Requires Python 3.11+ on Windows, macOS or Linux. The commands below are for Windows PowerShell.
+
+**1. Install**
 ```powershell
-.venv\Scripts\python scripts\fetch_refractiveindex.py   # ~1 MB of CC0 n,k data
+git clone https://github.com/mcrolfey/ir-polymer-filter-finder.git
+cd ir-polymer-filter-finder
+python -m venv .venv
+.venv\Scripts\pip install -e ".[all]"
+.venv\Scripts\pytest -q          # optional: check everything works
+```
+
+**2. Build the material library** (about 1 MB download)
+```powershell
+.venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-19 spectra from the [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database)
-(CC0): PMMA (4), PC, PS (2), PET, PVC, PEI, PDMS (5), PE, Kapton polyimide (0.02-20 um; 0.43-0.48 um interpolated),
-and two EVA encapsulants (EVASKY S87 UV-transmitting, S88 UV-blocking; 0.25-2.5 um). Transmission is computed from the measured
-extinction coefficient k (alpha = 4*pi*k/lambda), so it is calibrated at **any** thickness, not just a
-reference one. Most sets cover 0.4-20 um (Zhang et al., Appl. Opt. 59, 2337 (2020); JQSRT 252, 107063 (2020)).
+This gives the 19 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+See [The material library](#the-material-library) to add the 39 optional open-data spectra.
 
-Checked against datasheets at 3 mm in the visible: PMMA 91.6 % (~92 %), PC 88.4 % (~88-89 %), PS 86.8 %.
+**3. Start the app**
+```powershell
+.venv\Scripts\irff-ui
+```
+Your browser opens at http://127.0.0.1:8000. Screening works straight away. The LLM features also need
+LM Studio running (see [Using it with LM Studio](#using-it-with-lm-studio)).
 
-Checked: 50 um Kapton 53 % at 500 nm and 83 % in the NIR (amber film); EVA S88 blocks UV, S87 passes it.
+---
 
-### Ranking-only open FTIR data (optional, 39 more entries -> 58 total)
+## Using the web UI
+
+The page has four parts, top to bottom.
+
+### 1. Ask in plain English *(needs the LLM)*
+Type a request such as *"Block visible light but pass 850–950 nm for a full-spectrum camera"* and press
+**Ask**. The LLM turns it into a spec, runs the screening and answers. The spec it used is loaded into the form
+below so you can check and adjust it.
+
+### 2. Filter specification *(no LLM needed)*
+Fill in the spec yourself:
+
+| Field | Meaning |
+|---|---|
+| **Unit** | Enter wavelengths in nm, µm or cm⁻¹ |
+| **Pass bands** | Ranges that must get through. Add as many as you need |
+| **Stop bands** | Ranges that must be blocked |
+| **Min mean T in pass (%)** | How much light the pass bands must transmit on average (default 70 %) |
+| **Max mean T in stop (%)** | How much light the stop bands may leak on average (default 1 %) |
+| **Detector** | Optional. Warns you if a band is outside what the camera can see |
+| **Min / max thickness** | The range of sheet thicknesses to try (default 0.05–3 mm) |
+| **Single sheets / Two-sheet stacks** | Search single sheets, or every pair of materials |
+
+Then choose one of the following:
+- **Run screening** shows the ranked results and transmission curves instantly.
+- **Ask LLM** writes a short engineering report on this exact spec. You can add notes or a question first,
+  such as *"It's for an outdoor camera. Which option is most practical?"*
+
+  How the report is made: the engine screens the spec (single sheets and stacks) and computes every pass/fail
+  margin and trade-off. The verdict and the comparison table are generated by code. The LLM writes only the
+  explanation: why the leaders fall short, what you would have to accept to use each one, an answer to your
+  question, and caveats. This keeps a small 9B model accurate.
+
+### 3. Results and transmission chart
+The results table ranks candidates. Click a row to plot it. The chart shows up to 3 curves on a log
+wavelength axis, with your pass and stop bands shaded and the detector range marked. Hover the chart to read
+values. **A gap in a curve means "no data", never zero transmission.**
+
+### 4. Material browser
+Pick any material, set a thickness and press **Add to chart** to see its full transmission curve. The
+dropdown separates **Calibrated** materials from **Ranking only** ones (see below).
+
+---
+
+## Reading the results
+
+| Term | What it means |
+|---|---|
+| **Mean T** | Average fraction of light transmitted across a band (0–100 %) |
+| **Meets spec / passed** | Every pass band is at or above your minimum *and* every stop band is at or below your maximum |
+| **Best thickness** | The thickness, from those tested, that scores best. Ties go to the thicker, stiffer sheet |
+| **Score** | 0–1 ranking value that balances all bands. Used to order candidates |
+| **PARTIAL** | The material's data covers only part of a band (50–95 %). It can be ranked, but never passes |
+| **No data** | The data covers less than half the band, so it is not judged |
+
+**Confidence levels.** Every result says how far it can be trusted:
+
+- **Calibrated** (`calibrated_transmission`): computed from measured optical constants (n, k) of the bulk
+  polymer, so it is valid at any thickness. These are real transmission predictions.
+- **Ranking only** (`relative_proxy`): measured spectra where the sample thickness is unknown. Good for
+  comparing materials, but the % values are not real transmittance. These can **never** meet a spec, and their
+  score is halved.
+
+**Data tags** under each result summarise the data behind it (hover for the full text), for example
+*from n,k*, *neat resin*, *coarse IR*, *mid-IR only*, *consumer product*, *uFTIR particles*.
+
+---
+
+## Using it with LM Studio
+
+The LLM is optional; everything except the two Ask buttons works without it.
+
+1. Install [LM Studio](https://lmstudio.ai), download **`qwen/qwen3.5-9b`** and load it.
+2. Start LM Studio's local server (Developer tab, port 1234). These are the defaults, so no settings are needed.
+
+### Chat with the tools inside LM Studio (MCP)
+Add the server to LM Studio's `mcp.json` (Program → Install → Edit mcp.json), with the full path to your copy:
+```json
+{
+  "mcpServers": {
+    "ir-filter": { "command": "C:/path/to/ir-polymer-filter-finder/.venv/Scripts/irff-mcp.exe" }
+  }
+}
+```
+Enable **ir-filter** in a chat. The model can then use these tools:
+
+| Tool | What it does |
+|---|---|
+| `get_current_filter_spec` | Reads the spec currently filled in in the web UI |
+| `parse_filter_request` | Turns plain English into bands, detector and open questions |
+| `check_sensor` | Checks whether the bands are inside a detector's range |
+| `screen_single_polymers` | Ranks single sheets and picks the best thickness |
+| `evaluate_stacked_filters` | Ranks two-sheet stacks |
+| `find_polymers` | Looks up materials by name (for example "polypropylene") |
+| `inspect_polymer_spectrum` | Lists the absorption features of one material |
+
+**Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
+*"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
+
+After updating the code, start a new chat (or toggle ir-filter off and on) so LM Studio reloads the tools.
+
+### From a script or the command line
+```powershell
+.venv\Scripts\python -m ir_filter.agent "Pass 8-14 um for a microbolometer thermal camera"
+```
+
+### Using another LLM
+Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE_URL`, `IRFF_API_KEY` and
+`IRFF_MODEL` (see [Configuration](#configuration)).
+
+---
+
+## The material library
+
+### Calibrated materials (19), the core library
+Built by `scripts/build_library.py` from the
+[refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
+uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
+
+| Material | Entries | Range |
+|---|---|---|
+| PMMA (acrylic) | 4 (Mitsubishi, Tomson grades; 2 films) | mostly 0.4–20 µm |
+| Polycarbonate (PC) | 1 | 0.4–20 µm |
+| Polystyrene (PS) | 2 | 0.4–20 µm |
+| PET, PVC, PEI (Ultem-type) | 1 each | 0.4–20 µm |
+| PDMS silicone | 5 (cure ratios) | 0.4–20 µm |
+| Polyethylene (PE) | 1 | to 12.26 µm |
+| Kapton polyimide (amber film) | 1 | 0.02–20 µm (0.43–0.48 µm interpolated) |
+| EVA encapsulant | 2 (EVASKY S87 UV-transmitting, S88 UV-blocking) | 0.25–2.5 µm |
+
+Most IR data are from Zhang et al., *Appl. Opt.* 59, 2337 (2020) and *JQSRT* 252, 107063 (2020).
+
+**Checked against manufacturer datasheets:** at 3 mm in the visible, PMMA 91.6 % (datasheet ~92 %), PC
+88.4 % (~88–89 %), PS 86.8 %. A 50 µm Kapton film gives 53 % at 500 nm and 83 % in the NIR. EVA S88 blocks
+UV and S87 passes it.
+
+### Ranking-only materials (39), optional open FTIR data
+Real-world plastics measured without a known thickness. Useful for comparing grades and products.
+
+| Dataset | What's in it | Range | Licence |
+|---|---|---|---|
+| **FTIR-Plastics** ([Zenodo](https://doi.org/10.5281/zenodo.10736650)) | Consumer PET, HDPE, LDPE, PP, PS, PVC (median of up to 500 scans each) | 2.5–25 µm | CC-BY 4.0 |
+| **Penso FTIR_Spectra** ([Zenodo](https://doi.org/10.5281/zenodo.19355069)) | 21 PET, HDPE and PP household items, with colour, opacity and product | 1.05–2.58 µm | CC-BY 4.0 |
+| **Kozloski, Cowger & Arienzo µFTIR** ([Dryad](https://doi.org/10.5061/dryad.f1vhhmh59)) | 12 synthetic polymers measured as microscope particles and fibres | 2.5–14.8 µm | CC0 |
+
+To add them:
 ```powershell
 .venv\Scripts\python -I scripts\fetch_ftir_datasets.py --only ftir_plastics penso   # ~266 MB
+```
+Dryad blocks scripted downloads, so download **Test_spectra_library.zip** from the
+[dataset page](https://doi.org/10.5061/dryad.f1vhhmh59) in your browser. Save it in
+`data/raw/kozloski_dryad/` and unzip it into `data/raw/kozloski_dryad/extracted/`.
+Then rebuild:
+```powershell
 .venv\Scripts\python scripts\build_library.py
 ```
-- **FTIR-Plastics** (Zenodo 10.5281/zenodo.10736650, CC-BY 4.0): consumer PET, HDPE, LDPE, PP, PS, PVC,
-  2.5-25 um; robust median of up to 500 replicates per polymer. IDs `PP-FTIRPLASTICS` etc.
-- **Penso FTIR_Spectra** (Zenodo 10.5281/zenodo.19355069, CC-BY 4.0): 21 PET/HDPE/PP consumer items,
-  1.05-2.58 um NIR, with colour/opacity/product metadata. IDs `PP-PENSO-1` etc.
+From the Kozloski data, natural materials (cotton, wool and so on) are left out. So are its "PC" and "PTFE"
+folders, which in the published zip are copies of the nylon-fragment and polystyrene files.
 
-Sample thickness is unknown, so these are `relative_proxy`: they can rank candidates but never pass a
-numeric spec. Use `find_polymers("polypropylene")` to look IDs up.
+### Sources considered and not used
+| Source | Why not |
+|---|---|
+| Open Specy, FLOPP/FLOPP-e, siMPle, PLoPP/BLoP, MIQALab | Microplastic ID libraries: ATR or processed spectra, mixed or unstated licences |
+| NIST, SDBS, SpectraBase | Terms of use forbid bulk download |
+| PubChem | No IR spectra |
+| Formula-only n data, far-IR (>25 µm), thin-film resists | No absorption (k) data, or out of scope |
 
-- **Kozloski, Cowger & Arienzo uFTIR** (Dryad 10.5061/dryad.f1vhhmh59, CC0): 12 synthetic polymers measured
-  as microscope particles/fibres, 2.5-14.8 um. IDs `PP-KOZLOSKI` etc. Dryad blocks scripted downloads, so save
-  `Test_spectra_library.zip` from the dataset page in a browser into `data/raw/kozloski_dryad/` and unzip it to
-  `extracted/`. Natural materials are left out, and so are the PC and PTFE folders: in the published zip they
-  are copies of the nylon-fragment and polystyrene files.
+### Adding your own spectra
+Readers are included for JCAMP-DX (`ingest.jcamp.read_jcamp`), CSV (`ingest.csv_reader.read_csv`) and
+refractiveindex.info YAML (`ingest.nk.read_refractiveindex`). Spectra with a known sample thickness are
+treated as calibrated.
 
-Not included: formula-only datasets (n without k), far-IR (>25 um) and thin-film resist data; Open Specy,
-FLOPP/FLOPP-e, siMPle, PLoPP/BLoP and MIQALab (ATR or derivative-processed microplastic ID libraries,
-mixed or unstated licences); NIST/SDBS/SpectraBase (terms forbid bulk download); PubChem (no IR spectra).
+---
 
-Limits: neat resins only (no pigments, UV stabilisers or fillers); Zhang IR data above 2 um is sampled at
-~0.04 um, so narrow C-H peaks are smoothed; PE data stops at 12.26 um.
+## Supported detectors
 
-The tools load `data/processed/library` automatically. `IRFF_LIBRARY=<dir>` picks another store and
-`IRFF_LIBRARY=demo` forces the synthetic test library. Other formats: `ingest.jcamp.read_jcamp`,
-`ingest.csv_reader.read_csv`, `ingest.nk.read_refractiveindex`.
+| Key | Detector | Range |
+|---|---|---|
+| `rgb_ir_cut` | Unmodified RGB camera (internal IR-cut filter) | 0.40–0.70 µm |
+| `silicon_no_ir_cut` | Full-spectrum silicon CMOS/CCD | 0.35–1.05 µm |
+| `ingaas` | InGaAs SWIR | 0.9–1.7 µm |
+| `ingaas_extended` | Extended InGaAs SWIR (cooled) | 0.9–2.5 µm |
+| `mwir_insb` | InSb / MWIR (cooled) | 3–5 µm |
+| `lwir_microbolometer` | Microbolometer LWIR (thermal camera) | 7.5–14 µm |
 
-## LM Studio
-- **MCP:** add to LM Studio's `mcp.json`:
-  `"ir-filter": {"command": "C:/path/to/.venv/Scripts/irff-mcp.exe"}`
-- **Agent / API:** load `qwen/qwen3.5-9b` and start LM Studio's server (port 1234); these are the
-  defaults, so no env vars are needed. Override with `IRFF_MODEL`, or for a hosted API set
-  `IRFF_BASE_URL`, `IRFF_API_KEY`, `IRFF_MODEL`.
-- Tool arguments are deliberately flat (`pass_bands_um=[[0.85, 0.95]]`, ...): LM Studio rejects
-  JSON schemas with `$ref`/`$defs`, and 9B-class models fill flat arguments reliably.
-- **Shared filter spec:** while `irff-ui` is open, every change to the Filter specification form is saved to
-  `logs/current_spec.json`. Any LLM client (LM Studio chat via MCP, the Ask box, the API) can read it with the
-  `get_current_filter_spec` tool, so "search my filter specs" works without retyping the bands. The Ask box
-  also sends the form with each question. Restart the MCP server in LM Studio after updating to see the tool.
+---
 
-## Physics model (engine/optics.py)
-- Measured T includes two-surface Fresnel loss (n≈1.5 → ~8%); it is removed before Beer–Lambert
-  thickness scaling and reapplied after.
-- Absorbance ≥ 2.5 is treated as saturated: a safe bound for thicker sheets, `unknown` for thinner.
-- ATR/uncalibrated spectra give `relative_proxy` results (ranking only, score halved).
-- Spectra keep their native axis; bands are resampled on demand.
+## How the physics works
 
-## Guardrail
-`agent.unsupported_numbers` flags any number in the LLM's answer that does not appear in that
-turn's tool output or the user's prompt. The agent then asks the model once to rewrite without them
-(`repaired_numbers` in the log); every run is logged to `logs/agent.jsonl` for benchtop comparison.
+All of this lives in `src/ir_filter/engine/` and involves no LLM.
 
-## Not done yet
-Compressed JCAMP (SQZ/DIF) and `.spa` parsing, real spectral data, the prompt regression eval suite,
-haze/scattering model.
+- **Beer–Lambert scaling.** Absorbance scales linearly with thickness, so a spectrum measured or computed
+  at one thickness is rescaled to every thickness tested.
+- **From optical constants.** For n,k data the absorption coefficient is α = 4πk/λ, so transmission is
+  exact at any thickness.
+- **Surface reflection (Fresnel).** Each sheet loses some light at its two surfaces (about 8 % in total for
+  n ≈ 1.5). This is removed before thickness scaling and added back afterwards.
+- **Saturation.** In a measured spectrum, absorbance of 2.5 or more counts as "too dark to measure". It is
+  a safe bound for thicker sheets and "unknown" for thinner ones. This does not apply to n,k data.
+- **Stacks.** The transmittances of the two sheets are multiplied. A stack blocks better than either sheet,
+  but also passes less. Two grades of the same polymer are not stacked, because a thicker single sheet does
+  the same job.
+- **Spectra keep their native wavelength axis.** Bands are resampled only when needed.
+
+---
+
+## How the LLM is kept honest
+
+- **It never calculates.** It can only call the engine's tools and read their results.
+- **Number check.** Every number in the LLM's answer is compared with the tool outputs and your request.
+  Anything that doesn't match is flagged. The model gets one chance to rewrite without those numbers, and any
+  that remain are shown as a warning under the answer.
+- **Fixed verdicts.** In **Ask LLM** reports the verdict and the table are generated by code, so the model
+  cannot recommend the wrong option.
+- **Strict instructions.** It must use the bands you gave (never add its own), use material IDs exactly as
+  the tools return them, say when data is PARTIAL or ranking only, and not guess about cost, weathering or
+  UV resistance.
+- **Logging.** Every LLM run is logged to `logs/agent.jsonl`, so you can compare answers with bench
+  measurements later.
+
+---
+
+## REST API
+
+Start the server with `irff-ui`, or with `uvicorn ir_filter.server_api:app --port 8000`. Interactive docs are
+at http://127.0.0.1:8000/docs.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/screen` | Screen a spec (`mode`: `single` or `stack`) |
+| `POST` | `/api/ask_spec` | Screen a spec and get the LLM's report |
+| `POST` | `/chat` | Plain-English question to the LLM agent |
+| `GET` | `/api/polymers` | List library materials |
+| `POST` | `/api/curves` | Transmission curves for chosen materials and thicknesses |
+| `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
+| `GET` | `/api/meta` | Detectors, LLM model name and endpoint |
+
+Example (PowerShell):
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/screen -ContentType "application/json" -Body '{"pass_bands_um": [[8, 14]], "sensor": "lwir_microbolometer", "mode": "single", "top_k": 3}'
+```
+
+Specs are always in micrometres (µm), with transmission as a fraction from 0 to 1. For example
+`"min_pass_T": 0.7` means 70 %.
+
+---
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `IRFF_BASE_URL` | `http://localhost:1234/v1` | OpenAI-compatible LLM endpoint (LM Studio) |
+| `IRFF_MODEL` | `qwen/qwen3.5-9b` | Model name |
+| `IRFF_API_KEY` | `lm-studio` | API key for hosted endpoints |
+| `IRFF_LIBRARY` | `data/processed/library` | Library folder; `demo` forces the synthetic test library |
+| `IRFF_SPEC_FILE` | `logs/current_spec.json` | Where the UI's current spec is shared |
+
+---
+
+## Project layout
+
+```
+src/ir_filter/
+  engine/        physics and scoring (units, optics, sensors, scoring, models), no LLM
+  ingest/        readers: JCAMP, CSV, refractiveindex.info n,k, open FTIR datasets
+  tools.py       the tool functions shared by every front end
+  agent.py       LLM loop, prompts, number check, Ask-LLM report builder
+  server_api.py  FastAPI app (UI, REST API)
+  server_mcp/    MCP server for LM Studio / Claude
+  static/        the single-page web UI (no external dependencies)
+scripts/         download data and build the library
+tests/           pytest suite (runs against the synthetic demo library)
+data/            raw downloads and the built library (not in git)
+logs/            agent runs and the shared spec (not in git)
+```
+
+---
+
+## Limitations
+
+- **Neat resins only.** The calibrated data are pure polymers. Real sheets may contain pigments, UV
+  stabilisers or fillers that change transmission.
+- **No haze or scattering model.** Cloudy or textured sheets will transmit less than predicted.
+- **Coarse IR sampling.** Most IR data above 2 µm are sampled every ~0.04 µm, so very narrow absorption
+  peaks are smoothed.
+- **Temperature and ageing are not modelled.**
+- **Always measure a sample on a spectrometer before relying on a filter.**
+
+Not done yet: compressed JCAMP (SQZ/DIF) and Thermo `.spa` files, a haze model, and a regression test set
+for the LLM's answers.
