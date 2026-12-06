@@ -133,3 +133,9 @@ def test_relative_proxy_never_meets_spec():
     spec = FilterSpec(pass_bands=[PassBand(low_um=1.0, high_um=2.0, min_mean_T=0.5)], thicknesses_mm=[1.0])
     r = screen_single([s], spec)[0]
     assert all(b.passed for b in r.bands) and not r.passed_all
+
+
+def test_terahertz_sensor_is_recognised():
+    from ir_filter.engine.sensors import SENSORS, check_bands, guess_sensor
+    assert guess_sensor("a terahertz imager") == "thz" and guess_sensor("thermal camera") == "lwir_microbolometer"
+    assert SENSORS["thz"].low_um == 30.0 and check_bands("thz", [(100.0, 300.0)])["all_compatible"]

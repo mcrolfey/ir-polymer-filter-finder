@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  58 measured spectra)    │                           │ in every band, pass / fail    │
+  │  72 measured spectra)    │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 19 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 33 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 39 optional open-data spectra.
 
 **3. Start the app**
@@ -200,7 +200,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (19), the core library
+### Calibrated materials (33), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -215,6 +215,13 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | Polyethylene (PE) | 1 | to 12.26 µm |
 | Kapton polyimide (amber film) | 1 | 0.02–20 µm (0.43–0.48 µm interpolated) |
 | EVA encapsulant | 2 (EVASKY S87 UV-transmitting, S88 UV-blocking) | 0.25–2.5 µm |
+| **Far-IR / terahertz:** TPX (polymethylpentene), polyethylene, PCTFE (Kel-F), Surlyn ionomer | 1 each (Smith) | ~29–200 µm |
+| **Far-IR / terahertz:** Kapton | 3 (Smith, Cunningham, Sahin) | 29 µm–3 mm |
+| Kapton, mid-IR (Kawka) | 1 | 1.8–5 µm |
+| **Organic semiconductor films:** MDMO-PPV, F8BT, PTB7, PDCBT, PBDB-T-2F (PM6), ZZ50 | 1 each (Kamptner) | 0.19–1.7 µm |
+
+The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
+physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*.
 
 Most IR data are from Zhang et al., *Appl. Opt.* 59, 2337 (2020) and *JQSRT* 252, 107063 (2020).
 
@@ -251,7 +258,11 @@ folders, which in the published zip are copies of the nylon-fragment and polysty
 | Open Specy, FLOPP/FLOPP-e, siMPle, PLoPP/BLoP, MIQALab | Microplastic ID libraries: ATR or processed spectra, mixed or unstated licences |
 | NIST, SDBS, SpectraBase | Terms of use forbid bulk download |
 | PubChem | No IR spectra |
-| Formula-only n data, far-IR (>25 µm), thin-film resists | No absorption (k) data, or out of scope |
+| Formula-only n data (CR-39, Zeonex, PVA, PLA, cellulose, SU-8 and others) | Refractive index only, no absorption (k), so transmission can't be computed |
+| Thin-film resists (ma-N, Nanoscribe IP) | Lithography resists, not filter materials |
+| Polymer Tg/Tm IR dataset (Zenodo 16024594) | Labelled CC-BY, but its sample codes match SpectraBase IDs, whose terms forbid redistribution |
+| Transparent-wood polymers (Zenodo 19233176) | Spreadsheet corrupted (numbers saved as times, columns mislabelled, %T above 100) |
+| AWI/Primpke plate-reader database (Zenodo 10126851) | Non-commercial licence |
 
 ### Adding your own spectra
 Readers are included for JCAMP-DX (`ingest.jcamp.read_jcamp`), CSV (`ingest.csv_reader.read_csv`) and
@@ -270,6 +281,7 @@ treated as calibrated.
 | `ingaas_extended` | Extended InGaAs SWIR (cooled) | 0.9–2.5 µm |
 | `mwir_insb` | InSb / MWIR (cooled) | 3–5 µm |
 | `lwir_microbolometer` | Microbolometer LWIR (thermal camera) | 7.5–14 µm |
+| `thz` | Terahertz detector (Golay cell / bolometer) | 30–3000 µm (0.1–10 THz) |
 
 ---
 

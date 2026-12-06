@@ -24,7 +24,8 @@ DATASETS = {
         "CC-BY-4.0", "FTIR-Plastics dataset, Zenodo doi:10.5281/zenodo.10736650 (Data in Brief, 2024)"),
     "kozloski_dryad": ("kozloski_dryad", [
         ("https://datadryad.org/api/v2/files/3668805/download", "Test_spectra_library.zip", None),
-        ("https://datadryad.org/api/v2/files/3668811/download", "README.md", None)],
+        ("https://datadryad.org/api/v2/files/3668811/download", "README.md", None),
+        ("https://datadryad.org/api/v2/files/3668806/download", "Biofouled_spectra_library.zip", None)],
         "CC0-1.0 (Dryad)", "Kozloski et al. 2024, uFTIR test spectra, Dryad doi:10.5061/dryad.f1vhhmh59"),
     "penso": ("penso_ftir", [
         ("https://zenodo.org/records/19355069/files/MariaPenso/FTIR_Spectra-v1.0.zip?download=1",
@@ -78,7 +79,7 @@ def main() -> int:
         (d / "SOURCE.txt").write_text(f"{cite}\nLicence: {licence}\n", encoding="utf-8")
         for url, fname, md5 in files:
             dest = d / fname
-            if not dest.exists() and name == "kozloski_dryad":
+            if not dest.exists() and name in ("kozloski_dryad", "kozloski_biofouled"):
                 print(f"skip {name}/{fname}: Dryad needs a browser download (bot check); save it to {d}")
                 continue
             if not dest.exists():

@@ -39,6 +39,22 @@ DATASETS = [
     ("Kapton_Arakawa.yml", "other/commercial polymers/Kapton/nk/Arakawa.yml"),
     ("EVA_EVASKY-S87_Vogt.yml", "other/commercial polymers/EVASKY S87/nk/Vogt.yml"),
     ("EVA_EVASKY-S88_Vogt.yml", "other/commercial polymers/EVASKY S88/nk/Vogt.yml"),
+    # Far-IR / terahertz (window materials for THz optics)
+    ("TPX_Smith.yml", "organic/(C6H12)n - polymethylpentene/nk/Smith.yml"),
+    ("PE_Smith.yml", "organic/(C2H4)n - polyethylene/nk/Smith.yml"),
+    ("PCTFE_Smith.yml", "organic/(C2ClF3)n - polychlorotrifluoroethylene/nk/Smith.yml"),
+    ("Surlyn_Smith.yml", "other/commercial polymers/Surlyn A-1601/nk/Smith.yml"),
+    ("Kapton_Smith.yml", "other/commercial polymers/Kapton/nk/Smith.yml"),
+    ("Kapton_Cunningham.yml", "other/commercial polymers/Kapton/nk/Cunningham.yml"),
+    ("Kapton_Sahin.yml", "other/commercial polymers/Kapton/nk/Sahin.yml"),
+    ("Kapton_Kawka.yml", "other/commercial polymers/Kapton/nk/Kawka.yml"),
+    # Organic semiconductor films (in-plane 'o' constants), strong visible absorbers
+    ("MDMO-PPV_Kamptner-o.yml", "organic/(C19H28O2)n - MDMO-PPV/nk/Kamptner-o.yml"),
+    ("F8BT_Kamptner-o.yml", "organic/(C35H42N2S)n - F8BT/nk/Kamptner-o.yml"),
+    ("PTB7_Kamptner-o.yml", "organic/(C41H53FO4S4)n - PTB7/nk/Kamptner-o.yml"),
+    ("PDCBT_Kamptner-o.yml", "organic/(C42H56O4S2)n - PDCBT/nk/Kamptner-o.yml"),
+    ("PBDB-T-2F_Kamptner-o.yml", "organic/(C68H76F2O2S8)n - PBDB-T-2F/nk/Kamptner-o.yml"),
+    ("ZZ50_Kamptner-o.yml", "organic/(C31H38N2S3)n - ZZ50/nk/Kamptner-o.yml"),
 ]
 
 

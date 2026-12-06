@@ -20,9 +20,12 @@ SENSORS: dict[str, Sensor] = {s.key: s for s in [
     Sensor(key="ingaas_extended", label="Extended InGaAs SWIR (cooled)", low_um=0.90, high_um=2.50),
     Sensor(key="mwir_insb", label="InSb / MWIR cooled", low_um=3.0, high_um=5.0),
     Sensor(key="lwir_microbolometer", label="Microbolometer LWIR", low_um=7.5, high_um=14.0),
+    Sensor(key="thz", label="Terahertz detector (Golay cell / bolometer)", low_um=30.0, high_um=3000.0,
+           note="0.1-10 THz"),
 ]}
 
 _KEYWORDS = [
+    ("terahertz", "thz"), ("thz", "thz"), ("golay", "thz"),
     ("extended ingaas", "ingaas_extended"), ("ingaas", "ingaas"), ("swir", "ingaas"),
     ("microbolometer", "lwir_microbolometer"), ("lwir", "lwir_microbolometer"),
     ("thermal camera", "lwir_microbolometer"), ("insb", "mwir_insb"), ("mwir", "mwir_insb"),

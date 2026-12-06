@@ -45,6 +45,29 @@ CATALOGUE = [
      ["interpolated_gap_0.43_0.48um"]),
     ("EVA-EVASKY-S87", "EVA encapsulant (EVASKY S87)", "polyolefin copolymer", ["EVA_EVASKY-S87_Vogt.yml"], ["nir_only"]),
     ("EVA-EVASKY-S88", "EVA encapsulant (EVASKY S88)", "polyolefin copolymer", ["EVA_EVASKY-S88_Vogt.yml"], ["nir_only"]),
+    # Far-IR / terahertz
+    ("TPX-SMITH", "TPX polymethylpentene (far-IR/THz)", "polyolefin", ["TPX_Smith.yml"], ["far_ir_only"]),
+    ("PE-SMITH", "Polyethylene (far-IR/THz)", "polyolefin", ["PE_Smith.yml"], ["far_ir_only"]),
+    ("PCTFE-SMITH", "PCTFE (Kel-F, far-IR/THz)", "fluoropolymer", ["PCTFE_Smith.yml"], ["far_ir_only"]),
+    ("SURLYN-SMITH", "Surlyn A-1601 ionomer (far-IR/THz)", "ionomer", ["Surlyn_Smith.yml"], ["far_ir_only"]),
+    ("KAPTON-SMITH", "Kapton polyimide (far-IR, Smith)", "polyimide", ["Kapton_Smith.yml"], ["far_ir_only"]),
+    ("KAPTON-CUNNINGHAM", "Kapton polyimide (far-IR/THz, Cunningham)", "polyimide", ["Kapton_Cunningham.yml"],
+     ["far_ir_only"]),
+    ("KAPTON-SAHIN", "Kapton polyimide (THz/mm-wave, Sahin)", "polyimide", ["Kapton_Sahin.yml"], ["far_ir_only"]),
+    ("KAPTON-KAWKA", "Kapton polyimide (1.8-5 um, Kawka)", "polyimide", ["Kapton_Kawka.yml"], ["ir_only"]),
+    # Organic semiconductor films: real n,k but thin-film research materials, not sheet stock
+    ("MDMO-PPV-KAMPTNER", "MDMO-PPV (organic semiconductor film)", "conjugated polymer", ["MDMO-PPV_Kamptner-o.yml"],
+     ["thin_film_semiconductor"]),
+    ("F8BT-KAMPTNER", "F8BT (organic semiconductor film)", "conjugated polymer", ["F8BT_Kamptner-o.yml"],
+     ["thin_film_semiconductor"]),
+    ("PTB7-KAMPTNER", "PTB7 (organic semiconductor film)", "conjugated polymer", ["PTB7_Kamptner-o.yml"],
+     ["thin_film_semiconductor"]),
+    ("PDCBT-KAMPTNER", "PDCBT (organic semiconductor film)", "conjugated polymer", ["PDCBT_Kamptner-o.yml"],
+     ["thin_film_semiconductor"]),
+    ("PBDB-T-2F-KAMPTNER", "PBDB-T-2F / PM6 (organic semiconductor film)", "conjugated polymer",
+     ["PBDB-T-2F_Kamptner-o.yml"], ["thin_film_semiconductor"]),
+    ("ZZ50-KAMPTNER", "ZZ50 (organic semiconductor film)", "conjugated polymer", ["ZZ50_Kamptner-o.yml"],
+     ["thin_film_semiconductor"]),
 ]
 
 
