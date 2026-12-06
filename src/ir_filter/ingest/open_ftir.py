@@ -222,3 +222,49 @@ def read_kozloski(root: str | Path, source: str) -> tuple[list[Spectrum], list[s
             source=f"{source}; median of {n_used}/{len(files)} particles",
             flags=[UNCAL, "consumer_plastic", "mid_ir_only", "microparticle"]))
     return out, skipped
+
+
+# Biofouled set from the same Dryad record: 4 polymers after incubation in the Mekong river, measured
+# wet and dry. The '*_pristine' folders hold the same particles as Test_spectra_library, so they are skipped.
+_KOZ_BIO = {  # lower-cased folder prefix: (id stem, name, family)
+    "nylon": ("PA-FRAG", "Nylon fragments", "polyamide"),
+    "pp": ("PP", "Polypropylene (PP)", "polyolefin"),
+    "ps": ("PS", "Polystyrene", "styrenic"),
+    "pvc": ("PVC", "PVC", "vinyl"),
+}
+
+
+def read_kozloski_biofouled(root: str | Path, source: str) -> tuple[list[Spectrum], list[str]]:
+    root = Path(root)
+    out, skipped = [], []
+    for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        low = d.name.lower()
+        if "pristine" in low:
+            skipped.append(f"{d.name}: same particles as the Test_spectra_library entry")
+            continue
+        m = re.match(r"^(nylon|pp|ps|pvc)_.*biofouled_mekong_(wet|dry)$", low)
+        if not m:
+            skipped.append(f"{d.name}: unrecognised folder name")
+            continue
+        files = sorted(d.glob("*.[cC][sS][vV]"))
+        if not files:
+            skipped.append(f"{d.name}: no CSV files")
+            continue
+        arrs = [_read_xy(f) for f in files]
+        x = arrs[0][:, 0]
+        Y = np.array([np.interp(x, a[:, 0], a[:, 1]) for a in arrs])
+        med, n_used = robust_median(Y)
+        A = np.clip(med - np.percentile(med, 5), 0, None)
+        stem, name, fam = _KOZ_BIO[m.group(1)]
+        state = m.group(2)
+        wl = 1e4 / x
+        order = np.argsort(wl)
+        out.append(Spectrum(
+            polymer_id=f"{stem}-KOZLOSKI-BIOFOULED-{state.upper()}",
+            name=f"{name}, biofouled in river water ({state}) (uFTIR microparticles)",
+            wavelength_um=wl[order], absorbance=A[order], mode=MeasurementMode.transmission,
+            ref_thickness_mm=None, family=fam,
+            additives=f"environmental biofilm (Mekong river incubation), measured {state}",
+            source=f"{source}; median of {n_used}/{len(files)} particles; compare {stem}-KOZLOSKI (pristine)",
+            flags=[UNCAL, "consumer_plastic", "mid_ir_only", "microparticle", "biofouled"]))
+    return out, skipped

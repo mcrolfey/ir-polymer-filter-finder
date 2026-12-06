@@ -144,3 +144,16 @@ def test_spec_report_facts_are_deterministic():
     out = _assemble(verdict, table, "## Verdict\nwrong\n## Why\n- because\n## Your question\nNone.\n## Caveats\n- c")
     assert out.count("## Verdict") == 1 and "wrong" not in out and "Your question" not in out
     assert out.index("## Best options") < out.index("## Why")
+
+
+def test_kozloski_biofouled_reader(tmp_path):
+    from ir_filter.ingest.open_ftir import read_kozloski_biofouled
+    rows = "\n".join(f"{x},{0.1 + 0.5 * np.exp(-((x - 2900) / 30) ** 2)}" for x in np.linspace(675, 4000, 200))
+    for folder in ("pp_irregular_biofouled_Mekong_wet", "PP_irregular_pristine", "PS_biofouled_mekong_dry", "junk"):
+        (tmp_path / folder).mkdir()
+        for k in range(6):
+            (tmp_path / folder / f"s{k}.CSV").write_text('"wavenumber","intensity"\n' + rows)
+    spectra, skipped = read_kozloski_biofouled(tmp_path, "test")
+    assert sorted(s.polymer_id for s in spectra) == ["PP-KOZLOSKI-BIOFOULED-WET", "PS-KOZLOSKI-BIOFOULED-DRY"]
+    assert any("pristine" in m for m in skipped) and any("junk" in m for m in skipped)
+    assert all("biofouled" in s.flags and s.ref_thickness_mm is None for s in spectra)

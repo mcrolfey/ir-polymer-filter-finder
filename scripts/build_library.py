@@ -14,13 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ir_filter.ingest.nk import read_refractiveindex  # noqa: E402
-from ir_filter.ingest.open_ftir import read_ftir_plastics, read_kozloski, read_penso  # noqa: E402
+from ir_filter.ingest.open_ftir import (read_ftir_plastics, read_kozloski,  # noqa: E402
+                                          read_kozloski_biofouled, read_penso)  # noqa: E402
 from ir_filter.store import Library  # noqa: E402
 
 RAW = ROOT / "data" / "raw" / "refractiveindex"
 FTIR_PLASTICS = ROOT / "data" / "raw" / "ftir_plastics" / "extracted" / "FTIR-PLASTIC-c4" / "FTIR_PLASTIC_c4.csv"
 PENSO = ROOT / "data" / "raw" / "penso_ftir" / "extracted"
 KOZLOSKI = ROOT / "data" / "raw" / "kozloski_dryad" / "extracted" / "Test_spectra_library"
+KOZLOSKI_BIO = ROOT / "data" / "raw" / "kozloski_dryad" / "extracted" / "Biofouled_spectra_library"
 OUT = ROOT / "data" / "processed" / "library"
 
 # polymer_id, name, family, [files...], extra flags
@@ -108,6 +110,14 @@ def main() -> int:
             print(f"(Kozloski skipped {msg})")
     else:
         print("(Kozloski not downloaded: get Test_spectra_library.zip from Dryad in a browser, see README)")
+    if KOZLOSKI_BIO.exists():
+        spectra, skipped = read_kozloski_biofouled(
+            KOZLOSKI_BIO, "Kozloski, Cowger & Arienzo, uFTIR biofouled spectra, Dryad doi:10.5061/dryad.f1vhhmh59 (CC0)")
+        extra += spectra
+        for msg in skipped:
+            print(f"(Kozloski biofouled skipped {msg})")
+    else:
+        print("(Kozloski biofouled not downloaded: get Biofouled_spectra_library.zip from Dryad in a browser)")
     for s in extra:
         lib.add(s)
         lo, hi = s.coverage_um

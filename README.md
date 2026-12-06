@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  72 measured spectra)    │                           │ in every band, pass / fail    │
+  │  80 measured spectra)    │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -75,7 +75,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\build_library.py
 ```
 This gives the 33 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
-See [The material library](#the-material-library) to add the 39 optional open-data spectra.
+See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
 ```powershell
@@ -229,28 +229,29 @@ Most IR data are from Zhang et al., *Appl. Opt.* 59, 2337 (2020) and *JQSRT* 252
 88.4 % (~88–89 %), PS 86.8 %. A 50 µm Kapton film gives 53 % at 500 nm and 83 % in the NIR. EVA S88 blocks
 UV and S87 passes it.
 
-### Ranking-only materials (39), optional open FTIR data
+### Ranking-only materials (47), optional open FTIR data
 Real-world plastics measured without a known thickness. Useful for comparing grades and products.
 
 | Dataset | What's in it | Range | Licence |
 |---|---|---|---|
 | **FTIR-Plastics** ([Zenodo](https://doi.org/10.5281/zenodo.10736650)) | Consumer PET, HDPE, LDPE, PP, PS, PVC (median of up to 500 scans each) | 2.5–25 µm | CC-BY 4.0 |
 | **Penso FTIR_Spectra** ([Zenodo](https://doi.org/10.5281/zenodo.19355069)) | 21 PET, HDPE and PP household items, with colour, opacity and product | 1.05–2.58 µm | CC-BY 4.0 |
-| **Kozloski, Cowger & Arienzo µFTIR** ([Dryad](https://doi.org/10.5061/dryad.f1vhhmh59)) | 12 synthetic polymers measured as microscope particles and fibres | 2.5–14.8 µm | CC0 |
+| **Kozloski, Cowger & Arienzo µFTIR** ([Dryad](https://doi.org/10.5061/dryad.f1vhhmh59)) | 12 synthetic polymers measured as microscope particles and fibres, plus nylon, PP, PS and PVC after biofouling in river water (8 sets: wet and dry) | 2.5–14.8 µm | CC0 |
 
 To add them:
 ```powershell
 .venv\Scripts\python -I scripts\fetch_ftir_datasets.py --only ftir_plastics penso   # ~266 MB
 ```
-Dryad blocks scripted downloads, so download **Test_spectra_library.zip** from the
-[dataset page](https://doi.org/10.5061/dryad.f1vhhmh59) in your browser. Save it in
-`data/raw/kozloski_dryad/` and unzip it into `data/raw/kozloski_dryad/extracted/`.
+Dryad blocks scripted downloads, so download **Test_spectra_library.zip** and **Biofouled_spectra_library.zip** from the
+[dataset page](https://doi.org/10.5061/dryad.f1vhhmh59) in your browser. Save them in
+`data/raw/kozloski_dryad/` and unzip both into `data/raw/kozloski_dryad/extracted/`.
 Then rebuild:
 ```powershell
 .venv\Scripts\python scripts\build_library.py
 ```
 From the Kozloski data, natural materials (cotton, wool and so on) are left out. So are its "PC" and "PTFE"
-folders, which in the published zip are copies of the nylon-fragment and polystyrene files.
+folders, which in the published zip are copies of the nylon-fragment and polystyrene files. The biofouled zip's
+"pristine" folders are skipped because they hold the same particles as the main set.
 
 ### Sources considered and not used
 | Source | Why not |
