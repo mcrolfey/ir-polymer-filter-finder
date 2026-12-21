@@ -151,6 +151,9 @@ _FLAG_TEXT = {
     "neat_polymer": "unpigmented, unfilled resin; commercial sheet additives/UV stabilisers not included",
     "inorganic_window": "inorganic bulk window material (crystal or glass); measured complex index of the "
                         "bulk solid, not a polymer — no pigments, fillers or UV stabilisers to speak of",
+    "bulk_semiconductor": "bulk elemental or III-V semiconductor (single crystal); measured complex index of the "
+                          "solid, not a polymer; narrow band gap, so it is opaque at wavelengths shorter than the "
+                          "band edge (visible and most of the NIR) and transparent across the mid/far-IR",
     "coarse_ir_sampling_above_2um": "IR data sampled at ~0.04 um above 2 um, so narrow absorption peaks are smoothed",
     "ir_only": "no data below ~1.3-2.5 um",
     "far_ir_only": "far-infrared / terahertz data only (from ~29 um); says nothing about visible, NIR or mid-IR",
@@ -175,7 +178,7 @@ _FLAG_TEXT = {
 
 
 _FLAG_SHORT = {
-    "nk_derived": "from n,k", "neat_polymer": "neat resin", "inorganic_window": "inorganic window", "coarse_ir_sampling_above_2um": "coarse IR",
+    "nk_derived": "from n,k", "neat_polymer": "neat resin", "inorganic_window": "inorganic window", "bulk_semiconductor": "bulk semiconductor", "coarse_ir_sampling_above_2um": "coarse IR",
     "ir_only": "IR only", "far_ir_only": "far-IR/THz only",
     "thin_film_semiconductor": "thin-film semiconductor", "biofouled": "biofouled", "user_measured": "my measurement", "user_calibrated": "known thickness", "lab_cured_resin": "lab resin", "nir_only": "UV-NIR only", "atr_approximate": "ATR proxy", "synthetic": "SYNTHETIC",
     "interpolated_gap_0.43_0.48um": "gap 430-480 nm",

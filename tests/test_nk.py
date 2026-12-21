@@ -78,7 +78,18 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "GAAS-FRANTA-300K", "SI-FRANTA-20C", "MGO-SYNOWICKI"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 45  # 33 polymer entries + 12 bulk windows
+    assert sum(s.calibrated for s in lib.all()) == 52  # 33 polymers + 12 bulk windows + 7 semiconductors
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_semiconductors_are_bulk_semiconductor_not_neat_polymer():
+    lib = Library.load(DEFAULT_LIBRARY)
+    semis = ["GE-AMOTCHKINA", "INSB-ADACHI", "INAS-ADACHI", "GASB-ADACHI",
+             "INP-ADACHI", "GAP-ADACHI", "ALSB-ADACHI"]
+    assert all(lib.get(pid).flags == ["nk_derived", "bulk_semiconductor"] for pid in semis)
+    # Ge is the LWIR thermal-camera window; the III-V set spans 0.2-12.4 um
+    assert lib.get("GE-AMOTCHKINA").coverage_um == pytest.approx((0.4, 11.0), abs=0.01)
+    assert lib.get("INSB-ADACHI").coverage_um == pytest.approx((0.207, 12.4), abs=0.01)
 
 
 SPLIT = """DATA:

@@ -9,10 +9,11 @@ from mcp.server.mcpserver import MCPServer
 
 from .. import tools
 
-INSTRUCTIONS = """Polymer IR filter screening. All numbers must come from these tools.
+INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals/glasses and bulk semiconductors. All numbers must come from these tools.
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> inspect_polymer_spectrum for the top picks.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
+The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
 
 mcp = MCPServer("ir-filter", instructions=INSTRUCTIONS)

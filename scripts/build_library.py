@@ -99,6 +99,22 @@ CATALOGUE = [
      ["inorganic_window"], False),
     ("MGO-SYNOWICKI", "Magnesium oxide (MgO)", "oxide crystal", ["MgO_Synowicki.yml"],
      ["inorganic_window"], False),
+    # Bulk semiconductors: narrow-gap single crystals. IR windows (Ge, Si, GaAs, InSb are the classic
+    # thermal-camera materials), opaque below the band edge. Not polymers -> neat=False.
+    ("GE-AMOTCHKINA", "Germanium (Ge)", "element semiconductor", ["Ge_Amotchkina.yml"],
+     ["bulk_semiconductor"], False),
+    ("INSB-ADACHI", "Indium antimonide (InSb)", "III-V semiconductor", ["InSb_Adachi.yml"],
+     ["bulk_semiconductor"], False),
+    ("INAS-ADACHI", "Indium arsenide (InAs)", "III-V semiconductor", ["InAs_Adachi.yml"],
+     ["bulk_semiconductor"], False),
+    ("GASB-ADACHI", "Gallium antimonide (GaSb)", "III-V semiconductor", ["GaSb_Adachi.yml"],
+     ["bulk_semiconductor"], False),
+    ("INP-ADACHI", "Indium phosphide (InP)", "III-V semiconductor", ["InP_Adachi.yml"],
+     ["bulk_semiconductor"], False),
+    ("GAP-ADACHI", "Gallium phosphide (GaP)", "III-V semiconductor", ["GaP_Adachi.yml"],
+     ["bulk_semiconductor"], False),
+    ("ALSB-ADACHI", "Aluminium antimonide (AlSb)", "III-V semiconductor", ["AlSb_Adachi.yml"],
+     ["bulk_semiconductor"], False),
 ]
 
 

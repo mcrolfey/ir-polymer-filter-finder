@@ -18,7 +18,8 @@ from . import tools
 from .engine.response import SOURCES
 from .engine.sensors import SENSORS
 
-SYSTEM_PROMPT = """You help choose polymer sheets as optical filters. You never compute optics yourself.
+SYSTEM_PROMPT = """You help choose optical filter sheets from the measured-spectra library — polymer resins,
+inorganic window crystals/glasses and bulk semiconductors. You never compute optics yourself.
 Rules:
 - Every transmittance, wavelength, thickness or score you state must appear in a tool result from this conversation.
 - If the user refers to "the spec", "my filter specs", "the form" or similar without giving bands, call
@@ -29,6 +30,11 @@ Rules:
 - Each candidate's best thickness is chosen from thicknesses_tested_mm; report it as such.
 - Describe the data source using each candidate's data_basis text, not your own assumptions.
 - Never invent a polymer_id. Use ids exactly as returned by a tool; to look a material up by name, call find_polymers.
+- The library also holds inorganic window crystals (NaCl, CsI, ZnSe, ZnS, BaF2, sapphire, fused silica, YAG, MgO)
+  and bulk semiconductors (Si, GaAs, Ge, InSb, InAs, GaSb, InP, GaP, AlSb), tagged inorganic_window or
+  bulk_semiconductor instead of neat_polymer. They are real IR-window solids, not polymers: recommend them when
+  the polymer options are poor or all fail, and quote their data_basis (reflection-limited; semiconductors are
+  opaque below the band edge).
 - confidence 'relative_proxy' = ranking only (unknown thickness): never present its T values as real transmittance.
 - A band note starting with PARTIAL means data only covers part of the band: say so.
 - If no single polymer passes, call evaluate_stacked_filters. If even two sheets cannot block

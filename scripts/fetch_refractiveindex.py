@@ -68,6 +68,15 @@ DATASETS = [
     ("GaAs_Franta-300K.yml", "main/GaAs/nk/Franta-300K.yml"),
     ("Si_Franta-20C.yml", "main/Si/nk/Franta-20C.yml"),
     ("MgO_Synowicki.yml", "main/MgO/nk/Synowicki.yml"),
+    # Bulk semiconductors: measured n,k of the single crystal; IR-window materials, opaque below the band edge.
+    # Ge is the LWIR thermal-camera window; the III-V set (Adachi) spans 0.2-12.4 um.
+    ("Ge_Amotchkina.yml", "main/Ge/nk/Amotchkina.yml"),
+    ("InSb_Adachi.yml", "main/InSb/nk/Adachi.yml"),
+    ("InAs_Adachi.yml", "main/InAs/nk/Adachi.yml"),
+    ("GaSb_Adachi.yml", "main/GaSb/nk/Adachi.yml"),
+    ("InP_Adachi.yml", "main/InP/nk/Adachi.yml"),
+    ("GaP_Adachi.yml", "main/GaP/nk/Adachi.yml"),
+    ("AlSb_Adachi.yml", "main/AlSb/nk/Adachi.yml"),
 ]
 
 
