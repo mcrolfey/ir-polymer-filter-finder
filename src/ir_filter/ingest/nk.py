@@ -74,7 +74,8 @@ def parse_refractiveindex_yml(text: str) -> dict:
 
 
 def nk_to_spectrum(wavelength_um, n, k, *, polymer_id: str, name: str, family: str = "",
-                   source: str = "", additives: str = "", extra_flags: list[str] | None = None) -> Spectrum:
+                   source: str = "", additives: str = "", extra_flags: list[str] | None = None,
+                   neat_polymer: bool = True) -> Spectrum:
     wl = np.asarray(wavelength_um, float)
     n = np.asarray(n, float)
     k = np.clip(np.asarray(k, float), 0.0, None)
@@ -90,10 +91,11 @@ def nk_to_spectrum(wavelength_um, n, k, *, polymer_id: str, name: str, family: s
     alpha_per_um = 4 * np.pi * k / wl
     A_int = alpha_per_um * (REF_THICKNESS_MM * 1000.0) / np.log(10)
     A_loss = -np.log10((1 - fresnel_R(n_rep)) ** 2)
+    flags = [NK_FLAG] + (["neat_polymer"] if neat_polymer else []) + list(extra_flags or [])
     return Spectrum(polymer_id=polymer_id, name=name, wavelength_um=wl, absorbance=A_int + A_loss,
                     mode=MeasurementMode.transmission, ref_thickness_mm=REF_THICKNESS_MM,
                     refractive_index=round(n_rep, 4), family=family, additives=additives,
-                    source=source, flags=[NK_FLAG, "neat_polymer", *(extra_flags or [])])
+                    source=source, flags=flags)
 
 
 def read_refractiveindex(paths: list[str | Path], **meta) -> Spectrum:

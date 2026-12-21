@@ -28,7 +28,7 @@ KOZLOSKI = ROOT / "data" / "raw" / "kozloski_dryad" / "extracted" / "Test_spectr
 KOZLOSKI_BIO = ROOT / "data" / "raw" / "kozloski_dryad" / "extracted" / "Biofouled_spectra_library"
 OUT = ROOT / "data" / "processed" / "library"
 
-# polymer_id, name, family, [files...], extra flags
+# polymer_id, name, family, [files...], extra flags, [neat_polymer]
 CATALOGUE = [
     ("PMMA-ZHANG-MITSUBISHI", "PMMA (Mitsubishi grade)", "acrylic", ["PMMA_Zhang-Mitsubishi.yml"], []),
     ("PMMA-ZHANG-TOMSON", "PMMA (Tomson grade)", "acrylic", ["PMMA_Zhang-Tomson.yml"], []),
@@ -73,22 +73,50 @@ CATALOGUE = [
      ["PBDB-T-2F_Kamptner-o.yml"], ["thin_film_semiconductor"]),
     ("ZZ50-KAMPTNER", "ZZ50 (organic semiconductor film)", "conjugated polymer", ["ZZ50_Kamptner-o.yml"],
      ["thin_film_semiconductor"]),
+    # Inorganic bulk window crystals/glasses: measured bulk n,k, transparent in a useful band.
+    # Not polymers, so they drop the 'neat_polymer' flag (6th element = neat_polymer).
+    ("NACL-QUERRY", "Sodium chloride (NaCl)", "alkali halide", ["NaCl_Querry.yml"],
+     ["inorganic_window"], False),
+    ("CSI-QUERRY", "Caesium iodide (CsI)", "alkali halide", ["CsI_Querry.yml"],
+     ["inorganic_window"], False),
+    ("ZNSE-QUERRY", "Zinc selenide (ZnSe)", "chalcogenide", ["ZnSe_Querry.yml"],
+     ["inorganic_window"], False),
+    ("ZNS-QUERRY", "Zinc sulfide (ZnS)", "chalcogenide", ["ZnS_Querry.yml"],
+     ["inorganic_window"], False),
+    ("BAF2-QUERRY", "Barium fluoride (BaF2)", "fluoride crystal", ["BaF2_Querry.yml"],
+     ["inorganic_window"], False),
+    ("SAPPHIRE-E-QUERRY", "Sapphire (α-Al2O3), e-ray", "oxide crystal", ["Sapphire-e_Querry.yml"],
+     ["inorganic_window"], False),
+    ("SAPPHIRE-O-QUERRY", "Sapphire (α-Al2O3), o-ray", "oxide crystal", ["Sapphire-o_Querry.yml"],
+     ["inorganic_window"], False),
+    ("FUSED-SILICA-FRANTA", "Fused silica (SiO2 glass)", "silica glass", ["FusedSilica_Franta.yml"],
+     ["inorganic_window"], False),
+    ("YAG-FRANTA", "Yttrium aluminium garnet (YAG)", "oxide crystal", ["YAG_Franta.yml"],
+     ["inorganic_window"], False),
+    ("GAAS-FRANTA-300K", "Gallium arsenide (GaAs)", "III-V semiconductor", ["GaAs_Franta-300K.yml"],
+     ["inorganic_window"], False),
+    ("SI-FRANTA-20C", "Silicon (Si)", "element semiconductor", ["Si_Franta-20C.yml"],
+     ["inorganic_window"], False),
+    ("MGO-SYNOWICKI", "Magnesium oxide (MgO)", "oxide crystal", ["MgO_Synowicki.yml"],
+     ["inorganic_window"], False),
 ]
 
 
 def main() -> int:
-    missing = [f for *_, files, _ in CATALOGUE for f in files if not (RAW / f).exists()]
+    missing = [f for _pid, _name, _family, files, _flags, *_rest in CATALOGUE
+               for f in files if not (RAW / f).exists()]
     if missing:
         print("Missing raw files (run scripts/fetch_refractiveindex.py):", missing, file=sys.stderr)
         return 1
     lib = Library()
-    for pid, name, family, files, flags in CATALOGUE:
+    for pid, name, family, files, flags, *extra in CATALOGUE:
         if any(f.endswith("_Zhang.yml") or "_Zhang-" in f for f in files):
             # Zhang et al. sample 2-20 µm at ~0.04 µm: narrow C-H peaks are smeared, so
             # strong-band blocking is underestimated there.
             flags = [*flags, "coarse_ir_sampling_above_2um"]
+        neat = extra[0] if extra else True
         s = read_refractiveindex([RAW / f for f in files], polymer_id=pid, name=name, family=family,
-                                 extra_flags=flags)
+                                 extra_flags=flags, neat_polymer=neat)
         lib.add(s)
         lo, hi = s.coverage_um
         print(f"{pid:22s} {lo:6.3f}-{hi:6.2f} um  n={s.refractive_index}")

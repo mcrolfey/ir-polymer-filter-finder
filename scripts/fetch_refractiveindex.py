@@ -55,6 +55,19 @@ DATASETS = [
     ("PDCBT_Kamptner-o.yml", "organic/(C42H56O4S2)n - PDCBT/nk/Kamptner-o.yml"),
     ("PBDB-T-2F_Kamptner-o.yml", "organic/(C68H76F2O2S8)n - PBDB-T-2F/nk/Kamptner-o.yml"),
     ("ZZ50_Kamptner-o.yml", "organic/(C31H38N2S3)n - ZZ50/nk/Kamptner-o.yml"),
+    # Inorganic bulk window crystals/glasses: classic IR-window materials, measured bulk n,k
+    ("NaCl_Querry.yml", "main/NaCl/nk/Querry.yml"),
+    ("CsI_Querry.yml", "main/CsI/nk/Querry.yml"),
+    ("ZnSe_Querry.yml", "main/ZnSe/nk/Querry.yml"),
+    ("ZnS_Querry.yml", "main/ZnS/nk/Querry.yml"),
+    ("BaF2_Querry.yml", "main/BaF2/nk/Querry.yml"),
+    ("Sapphire-e_Querry.yml", "main/Al2O3/nk/Querry-e.yml"),
+    ("Sapphire-o_Querry.yml", "main/Al2O3/nk/Querry-o.yml"),
+    ("FusedSilica_Franta.yml", "main/SiO2/nk/Franta.yml"),
+    ("YAG_Franta.yml", "main/Y3Al5O12/nk/Franta.yml"),
+    ("GaAs_Franta-300K.yml", "main/GaAs/nk/Franta-300K.yml"),
+    ("Si_Franta-20C.yml", "main/Si/nk/Franta-20C.yml"),
+    ("MgO_Synowicki.yml", "main/MgO/nk/Synowicki.yml"),
 ]
 
 

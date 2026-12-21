@@ -32,6 +32,14 @@ def test_formula_datasets_rejected():
         parse_refractiveindex_yml("DATA:\n  - type: formula 2\n    coefficients: 1 2 3\n")
 
 
+def test_neat_polymer_flag_can_be_suppressed():
+    base = dict(wavelength_um=[0.5, 1.0, 3.4, 10.0], n=[1.5] * 4, k=[1e-7] * 4,
+                polymer_id="T", name="T")
+    assert "neat_polymer" in nk_to_spectrum(**base).flags  # polymers default to a neat-resin claim
+    s = nk_to_spectrum(**base, extra_flags=["inorganic_window"], neat_polymer=False)
+    assert s.flags == ["nk_derived", "inorganic_window"]  # crystals make no polymer claim
+
+
 @pytest.mark.parametrize("d_mm", [0.01, 0.5, 1.0, 3.0])
 def test_nk_transmission_matches_closed_form(d_mm):
     wl = np.array([0.5, 1.0, 3.4, 10.0])
@@ -60,6 +68,17 @@ def test_real_library_matches_known_visible_transmission():
 
     assert vis("PMMA-ZHANG-MITSUBISHI") == pytest.approx(0.92, abs=0.02)  # datasheet ~92 %
     assert vis("PC-ZHANG") == pytest.approx(0.885, abs=0.02)  # datasheet ~88-89 %
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_crystals_are_inorganic_window_not_neat_polymer():
+    lib = Library.load(DEFAULT_LIBRARY)
+    crystals = ["NACL-QUERRY", "CSI-QUERRY", "ZNSE-QUERRY", "ZNS-QUERRY", "BAF2-QUERRY",
+                "SAPPHIRE-E-QUERRY", "SAPPHIRE-O-QUERRY", "FUSED-SILICA-FRANTA", "YAG-FRANTA",
+                "GAAS-FRANTA-300K", "SI-FRANTA-20C", "MGO-SYNOWICKI"]
+    assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
+    assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
+    assert sum(s.calibrated for s in lib.all()) == 45  # 33 polymer entries + 12 bulk windows
 
 
 SPLIT = """DATA:

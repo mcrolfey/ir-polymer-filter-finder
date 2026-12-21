@@ -60,6 +60,11 @@ def test_parse_request_flags_mismatch():
     assert r["sensor_check"]["all_compatible"] is False
 
 
+def test_inorganic_window_flag_has_help_text():
+    assert "inorganic" in tools._FLAG_TEXT["inorganic_window"]
+    assert tools._FLAG_SHORT["inorganic_window"] == "inorganic window"
+
+
 def test_tools_are_json_serialisable():
     spec = dict(pass_bands_um=[[0.85, 1.0]], stop_bands_um=[[0.68, 0.45]], sensor="silicon_no_ir_cut")
     for out in (tools.screen_single_polymers(**spec), tools.evaluate_stacked_filters(**spec, top_k=3),
