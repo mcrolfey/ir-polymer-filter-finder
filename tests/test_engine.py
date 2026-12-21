@@ -139,3 +139,41 @@ def test_terahertz_sensor_is_recognised():
     from ir_filter.engine.sensors import SENSORS, check_bands, guess_sensor
     assert guess_sensor("a terahertz imager") == "thz" and guess_sensor("thermal camera") == "lwir_microbolometer"
     assert SENSORS["thz"].low_um == 30.0 and check_bands("thz", [(100.0, 300.0)])["all_compatible"]
+
+
+# --- thickness sweep refinement -------------------------------------------------
+def _step_spectrum():
+    """A_stop=1.5 (400-700 nm), A_pass=0.15 (else): stop margin reaches 1 only at ~1.33 mm,
+    pass margin decays afterwards, so the score peaks strictly between grid points."""
+    wl = np.linspace(0.3, 2.0, 2000)
+    A = np.where((wl >= 0.4) & (wl <= 0.7), 1.5, 0.15) + 0.0177  # + two-surface reflection floor
+    return Spectrum("STEP", "step", wl, A, "transmission", ref_thickness_mm=1.0)
+
+
+def test_refinement_recovers_interior_optimum():
+    spec = FilterSpec(pass_bands=[PassBand(low_um=0.85, high_um=0.95, min_mean_T=0.9)],
+                      stop_bands=[StopBand(low_um=0.4, high_um=0.7, max_mean_T=0.01)],
+                      thicknesses_mm=[0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0])
+    grid = screen_single([_step_spectrum()], spec, top_k=1, refine=False)[0]
+    fine = screen_single([_step_spectrum()], spec, top_k=1, refine=True)[0]
+    assert fine.score > grid.score
+    assert 1.0 < fine.thicknesses_mm[0] < 2.0  # the true optimum, between two grid points
+
+
+def test_refinement_never_worsens():
+    spec = FilterSpec(pass_bands=[PassBand(low_um=0.85, high_um=0.95, min_mean_T=0.7)],
+                      stop_bands=[StopBand(low_um=0.4, high_um=0.7, max_mean_T=0.01)])
+    for s in demo_library():
+        g = screen_single([s], spec, top_k=1, refine=False)[0]
+        f = screen_single([s], spec, top_k=1, refine=True)[0]
+        assert f.score >= g.score - 1e-9
+
+
+def test_triple_search_caps_thickness_grid():
+    from ir_filter.engine.scoring import thickness_grid
+    wide = [0.025, 0.05, 0.1, 0.125, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10]
+    spec = FilterSpec(pass_bands=[PassBand(low_um=0.85, high_um=0.95)], thicknesses_mm=wide)
+    assert thickness_grid(spec, 2) == wide
+    capped = thickness_grid(spec, 3)
+    assert len(capped) <= 8 and capped[0] == wide[0] and capped[-1] == wide[-1]
+    assert capped == sorted(capped)

@@ -12,6 +12,8 @@ from .response import band_weight
 MIN_COVERAGE = 0.95  # needed to pass
 MIN_PARTIAL = 0.5  # enough to report metrics (marked partial, never passes)
 _SAMPLES_PER_BAND = 200
+_MAX_TRIPLE_THICKNESSES = 8  # 3-layer searches cap the thickness grid (n^3 blows up)
+_REFINE_PTS = 7  # interior points scanned around a grid optimum (per dimension for 1 layer)
 
 
 def band_metrics(tr: Transmission, band: PassBand | StopBand, sensor: str | None = None,
@@ -87,16 +89,61 @@ def _evaluate(tr: Transmission, spec: FilterSpec, specs: list[Spectrum], thickne
     )
 
 
+def thickness_grid(spec: FilterSpec, layers: int) -> list[float]:
+    """Thicknesses to search. One/two layers use the full list; three or more cap it to an
+    evenly spaced subset (keeping both ends) because n^3 thickness combinations explode."""
+    ts = sorted(spec.thicknesses_mm)
+    if layers >= 3 and len(ts) > _MAX_TRIPLE_THICKNESSES:
+        idx = np.unique(np.linspace(0, len(ts) - 1, _MAX_TRIPLE_THICKNESSES).round().astype(int))
+        ts = [ts[i] for i in idx]
+    return ts
+
+
+def _tie_key(result: CandidateResult, thick_prefers: bool):
+    """Ranking key. Single sheets break score ties toward the thicker (stiffer, easier to
+    source) sheet; stacks toward the thinner (less absorption loss)."""
+    if thick_prefers:
+        return (result.passed_all, result.score, result.thicknesses_mm[0])
+    return (result.passed_all, result.score, -sum(result.thicknesses_mm))
+
+
+def _refine(spec: FilterSpec, evaluate, best: CandidateResult, thick_prefers: bool) -> CandidateResult:
+    """Local fine scan between the grid neighbours of `best`'s thickness(es).
+
+    The swept thickness grid is coarse relative to absorption, so the true optimum usually
+    sits between two grid points. Scanning a few points inside each neighbouring interval
+    recovers it; ties are broken by the same rule as the sweep.
+    """
+    ts = sorted(spec.thicknesses_mm)
+    windows = []
+    for t in best.thicknesses_mm:
+        i = ts.index(t)
+        windows.append((ts[i - 1] if i > 0 else t, ts[i + 1] if i + 1 < len(ts) else t))
+    k = max(2, _REFINE_PTS // len(windows))  # interior points per dimension
+    axes = [np.linspace(lo, hi, k + 2)[1:-1] if hi > lo else np.array([t])
+            for t, (lo, hi) in zip(best.thicknesses_mm, windows)]
+    bests = [best]
+    for combo in itertools.product(*axes):
+        ds = [round(float(d), 4) for d in combo]
+        if ds != list(best.thicknesses_mm):
+            bests.append(evaluate(ds))
+    return max(bests, key=lambda r: _tie_key(r, thick_prefers))
+
+
 def _eligible(library: list[Spectrum], spec: FilterSpec) -> list[Spectrum]:
     return [s for s in library if s.calibrated or spec.allow_relative_proxy]
 
 
-def screen_single(library: list[Spectrum], spec: FilterSpec, top_k: int = 10) -> list[CandidateResult]:
+def screen_single(library: list[Spectrum], spec: FilterSpec, top_k: int = 10,
+                  refine: bool = True) -> list[CandidateResult]:
     """Best thickness per polymer, ranked by score."""
     results = []
     for s in _eligible(library, spec):
         best = max((_evaluate(sheet_transmission(s, d, spec.include_fresnel), spec, [s], [d])
-                    for d in spec.thicknesses_mm), key=lambda r: (r.passed_all, r.score, r.thicknesses_mm[0]))
+                    for d in spec.thicknesses_mm), key=lambda r: _tie_key(r, True))
+        if refine:
+            best = _refine(spec, lambda ds: _evaluate(sheet_transmission(s, ds[0], spec.include_fresnel),
+                                                      spec, [s], ds), best, True)
         # ties go to the thicker (stiffer, easier to source) sheet
         results.append(best)
     results.sort(key=lambda r: (r.passed_all, r.score), reverse=True)
@@ -104,28 +151,44 @@ def screen_single(library: list[Spectrum], spec: FilterSpec, top_k: int = 10) ->
 
 
 def screen_stacks(library: list[Spectrum], spec: FilterSpec, top_k: int = 10,
-                  max_materials: int = 40) -> list[CandidateResult]:
-    """All unordered pairs × thickness pairs. Pre-trims to `max_materials` best singles."""
+                  max_materials: int | None = None, layers: int = 2,
+                  refine: bool = True) -> list[CandidateResult]:
+    """All unordered combinations of `layers` materials x thickness combinations.
+
+    Pre-trims to the `max_materials` best singles (default 40 for two layers, 12 for three,
+    because combinations grow as n^layers).
+    """
+    if layers < 2:
+        raise ValueError("A stack needs at least two layers")
+    if max_materials is None:
+        max_materials = 40 if layers == 2 else 12
+    grid = thickness_grid(spec, layers)
     pool = _eligible(library, spec)
     if len(pool) > max_materials:
         keep = {r.ids[0] for r in screen_single(pool, spec, top_k=max_materials)}
         pool = [s for s in pool if s.polymer_id in keep]
     cache = {(s.polymer_id, d): sheet_transmission(s, d, spec.include_fresnel)
-             for s in pool for d in spec.thicknesses_mm}
+             for s in pool for d in grid}
     results = []
-    for a, b in itertools.combinations(pool, 2):
-        if a.family and a.family == b.family:
+    for combo in itertools.combinations(pool, layers):
+        if any(a.family and a.family == b.family for a, b in itertools.combinations(combo, 2)):
             continue  # two grades of the same polymer add nothing a thicker single sheet doesn't
         best = None
-        for da, db in itertools.product(spec.thicknesses_mm, repeat=2):
+        for ds in itertools.product(grid, repeat=layers):
             try:
-                tr = stack([cache[(a.polymer_id, da)], cache[(b.polymer_id, db)]])
-            except ValueError:
+                tr = stack([cache[(a.polymer_id, d)] for a, d in zip(combo, ds)])
+            except ValueError:  # no shared wavelength coverage
                 break
-            r = _evaluate(tr, spec, [a, b], [da, db])
-            if best is None or (r.passed_all, r.score, -(da + db)) > (best.passed_all, best.score, -sum(best.thicknesses_mm)):
+            r = _evaluate(tr, spec, list(combo), list(ds))
+            if best is None or _tie_key(r, False) > _tie_key(best, False):
                 best = r
-        if best:
-            results.append(best)
+        if best is None:
+            continue
+        if refine:
+            def _evaluate_refined(ds):
+                tr = stack([sheet_transmission(a, d, spec.include_fresnel) for a, d in zip(combo, ds)])
+                return _evaluate(tr, spec, list(combo), ds)
+            best = _refine(spec, _evaluate_refined, best, False)
+        results.append(best)
     results.sort(key=lambda r: (r.passed_all, r.score), reverse=True)
     return results[:top_k]
