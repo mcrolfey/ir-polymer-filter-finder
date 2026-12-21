@@ -92,6 +92,23 @@ def test_semiconductors_are_bulk_semiconductor_not_neat_polymer():
     assert lib.get("INSB-ADACHI").coverage_um == pytest.approx((0.207, 12.4), abs=0.01)
 
 
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_compare_materials_semiconductor_is_reflection_limited(monkeypatch):
+    from ir_filter import tools
+    monkeypatch.setenv("IRFF_LIBRARY", str(DEFAULT_LIBRARY))  # conftest forces demo; use the real library here
+    tools.get_library.cache_clear()
+    lib = Library.load(DEFAULT_LIBRARY)
+    ge = lib.get("GE-AMOTCHKINA")
+    out = tools.compare_materials(["GE-AMOTCHKINA", "PMMA-ZHANG-MITSUBISHI"], thickness_mm=3.0,
+                                  pass_bands_um=[[8.0, 12.0]])
+    mats = {m["polymer_id"]: m for m in out["materials"]}
+    assert mats["GE-AMOTCHKINA"]["reflection_floor"] == pytest.approx((1 - fresnel_R(ge.refractive_index)) ** 2, abs=1e-3)
+    ge_pass = next(b for b in mats["GE-AMOTCHKINA"]["bands"] if b["kind"] == "pass")
+    # Ge is essentially transparent over 8-12 um: T sits at its reflection floor, headroom ~ 0
+    assert ge_pass["mean_T"] <= mats["GE-AMOTCHKINA"]["reflection_floor"] + 1e-3
+    assert 0.0 <= ge_pass["headroom_below_floor"] < 0.05
+
+
 SPLIT = """DATA:
   - type: tabulated n
     data: |

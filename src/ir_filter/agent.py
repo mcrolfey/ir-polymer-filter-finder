@@ -39,6 +39,9 @@ Rules:
 - A band note starting with PARTIAL means data only covers part of the band: say so.
 - If no single polymer passes, call evaluate_stacked_filters. If even two sheets cannot block
   enough, try it again with layers=3.
+- When the user asks WHY a material wins (or you must explain the ranking), call compare_materials on the top
+  candidates: it reports each band's margin plus the reflection floor (1-R)^2 and the absorption headroom
+  below it, so you can say whether a material is reflection-limited or absorption-limited.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -59,6 +62,19 @@ _SPEC_PROPS = {
 _STACK_PROPS = _SPEC_PROPS | {
     "layers": {"type": "integer", "enum": [2, 3],
                "description": "Sheets in the stack. Default 2. Use 3 when two sheets cannot block enough"},
+}
+_COMPARE_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "Exact polymer_ids to compare, from find_polymers or a screening result"},
+    "thickness_mm": {"type": "number", "description": "One fixed thickness (mm) for every material. Default 1.0"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
 }
 
 
@@ -83,6 +99,10 @@ TOOL_SCHEMAS = [
         {"query": {"type": "string"}}, ["query"]),
     _fn("inspect_polymer_spectrum", "Details and absorption features for one polymer.",
         {"polymer_id": {"type": "string"}, "thickness_mm": {"type": "number"}}, ["polymer_id"]),
+    _fn("compare_materials", "Side-by-side explanation of WHY materials win or lose at one fixed thickness: "
+         "per-band mean T, margin to the requirement, the Fresnel reflection floor (1-R)^2 and the absorption "
+         "headroom below it (reflection-limited vs absorption-limited).",
+        _COMPARE_PROPS, ["polymer_ids"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

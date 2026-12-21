@@ -167,3 +167,28 @@ def test_kozloski_biofouled_reader(tmp_path):
     assert sorted(s.polymer_id for s in spectra) == ["PP-KOZLOSKI-BIOFOULED-WET", "PS-KOZLOSKI-BIOFOULED-DRY"]
     assert any("pristine" in m for m in skipped) and any("junk" in m for m in skipped)
     assert all("biofouled" in s.flags and s.ref_thickness_mm is None for s in spectra)
+
+
+def test_compare_materials_reports_floor_margin_and_headroom():
+    out = tools.compare_materials(["SYN-CLR", "SYN-ATR"], thickness_mm=1.0,
+                                  pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[4.0, 6.0]])
+    assert "error" not in out
+    mats = {m["polymer_id"]: m for m in out["materials"]}
+    # synthetic n = 1.5 -> floor = (1 - ((1.5-1)/(1.5+1))^2)^2 = 0.9216
+    assert mats["SYN-CLR"]["reflection_floor"] == pytest.approx(0.9216, abs=1e-3)
+    assert mats["SYN-ATR"]["reflection_floor"] is None  # proxy: no real floor
+    assert mats["SYN-ATR"]["floor_note"]
+    clr_pass = next(b for b in mats["SYN-CLR"]["bands"] if b["kind"] == "pass")
+    assert clr_pass["margin"] == pytest.approx(clr_pass["mean_T"] - 0.7, abs=1e-3)
+    assert clr_pass["headroom_below_floor"] == pytest.approx(
+        mats["SYN-CLR"]["reflection_floor"] - clr_pass["mean_T"], abs=1e-3)
+    # calibrated candidates rank above the down-weighted proxy
+    assert out["ranking"] == [m["polymer_id"] for m in out["materials"]]
+    assert out["materials"][-1]["polymer_id"] == "SYN-ATR"
+
+
+def test_compare_materials_error_paths():
+    assert "error" in tools.compare_materials(["SYN-CLR"], thickness_mm=0.0, pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.compare_materials(["SYN-CLR"])  # no bands
+    out = tools.compare_materials(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in out and "did_you_mean" in out

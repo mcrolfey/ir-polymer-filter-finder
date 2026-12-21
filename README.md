@@ -205,6 +205,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `evaluate_stacked_filters` | Ranks two- or three-sheet stacks |
 | `find_polymers` | Looks up materials by name (for example "polypropylene") |
 | `inspect_polymer_spectrum` | Lists the absorption features of one material |
+| `compare_materials` | Side-by-side explanation of why materials win: per-band margin, Fresnel reflection floor (1-R)², absorption headroom |
 
 **Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
 *"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
@@ -404,6 +405,7 @@ at http://127.0.0.1:8000/docs.
 | `POST` | `/chat` | Plain-English question to the LLM agent |
 | `GET` | `/api/polymers` | List library materials |
 | `POST` | `/api/curves` | Transmission curves for chosen materials and thicknesses |
+| `POST` | `/api/compare` | Side-by-side explanation of why materials win: per-band margin, reflection floor (1-R)², absorption headroom |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
 | `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
 | `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |

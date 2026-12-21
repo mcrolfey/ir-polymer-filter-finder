@@ -1,4 +1,4 @@
-"""The four LLM-facing tools. Single source of truth for MCP, REST and the agent loop.
+"""The LLM-facing tools. Single source of truth for MCP, REST and the agent loop.
 
 Each takes JSON-able arguments and returns a JSON-able dict. Every number returned
 carries the polymer IDs and a confidence tier so answers can be checked.
@@ -15,9 +15,9 @@ from pathlib import Path
 import numpy as np
 
 from .engine import sensors as sensor_mod
-from .engine.models import CandidateResult, FilterSpec, PassBand, StopBand
-from .engine.optics import sheet_transmission
-from .engine.scoring import screen_single, screen_stacks, thickness_grid
+from .engine.models import CandidateResult, Confidence, FilterSpec, PassBand, StopBand
+from .engine.optics import fresnel_R, sheet_transmission
+from .engine.scoring import _evaluate, screen_single, screen_stacks, thickness_grid
 from .engine.units import find_bands
 from .ingest.synthetic import demo_library
 from .store import Library
@@ -287,6 +287,81 @@ def inspect_polymer_spectrum(polymer_id: str, thickness_mm: float = 1.0, n_featu
     }
 
 
+def compare_materials(polymer_ids: list[str], thickness_mm: float = 1.0,
+                      pass_bands_um: list[list[float]] | None = None,
+                      stop_bands_um: list[list[float]] | None = None,
+                      min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+                      light_source: str | None = None, spectral_weighting: bool = True) -> dict:
+    """Side-by-side physics comparison of specific materials at one fixed thickness.
+
+    Screening answers "which material wins"; this explains WHY. Per band it reports the mean
+    and flat T, the margin to the requirement, and two physics numbers:
+
+    * reflection_floor = (1 - R)^2, R = ((n-1)/(n+1))^2 -- the most any sheet of this
+      material transmits, even at 0 mm (normal incidence, incoherent). A material whose
+      mean T sits at its floor is reflection-limited: thickness cannot help.
+    * headroom_below_floor = floor - mean_T -- what absorption still removes at this
+      thickness. Large headroom = absorption-limited (thinner passes more, thicker blocks
+      better); ~0 = the reflection floor is the whole story.
+
+    Ranking-only proxies (ATR / unknown thickness) get reflection_floor = None: their T
+    values are relative, so a floor would be meaningless.
+    """
+    lib = get_library()
+    resolved, unknown, seen = [], [], set()
+    for pid in polymer_ids:
+        if pid in seen:
+            continue
+        seen.add(pid)
+        try:
+            resolved.append(lib.get(pid))
+        except KeyError:
+            unknown.append(pid)
+    if unknown:
+        return {"error": f"Unknown polymer_id(s): {unknown}. Use exact ids from find_polymers or a tool result.",
+                "did_you_mean": {u: [g["polymer_id"] for g in
+                                   find_polymers(re.sub(r"[-_]", " ", u).split()[0] if u else "")["polymers"][:5]]
+                                   for u in unknown}}
+    if thickness_mm <= 0:
+        return {"error": "thickness_mm must be > 0"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, [thickness_mm],
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+    materials = []
+    for s in resolved:
+        tr = sheet_transmission(s, thickness_mm, spec.include_fresnel)
+        cand = _evaluate(tr, spec, [s], [thickness_mm])
+        floor = (round((1.0 - fresnel_R(s.refractive_index)) ** 2, 4)
+                 if tr.confidence is Confidence.calibrated_transmission else None)
+        bands = []
+        for b in cand.bands:
+            d = b.model_dump(mode="json")
+            margin = headroom = None
+            if b.mean_T is not None:
+                margin = round(b.mean_T - min_pass_T, 4) if b.kind == "pass" else round(max_stop_T - b.mean_T, 4)
+                headroom = round(floor - b.mean_T, 4) if floor is not None else None
+            d.update(margin=margin, headroom_below_floor=headroom)
+            bands.append(d)
+        materials.append({"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                          "thickness_mm": thickness_mm, "reflection_floor": floor,
+                          "floor_note": (None if floor is not None else
+                                        "ranking-only proxy (unknown thickness): T is relative, no real floor"),
+                          "score": cand.score, "passed_all": cand.passed_all,
+                          "confidence": cand.confidence.value, "data_basis": _data_basis(cand.flags),
+                          "data_tags": _data_tags(cand.flags), "bands": bands})
+    materials.sort(key=lambda m: (m["passed_all"], m["score"]), reverse=True)
+    return {"thickness_mm": thickness_mm, "min_pass_T": min_pass_T, "max_stop_T": max_stop_T,
+            "sensor": sensor, "light_source": light_source, "materials": materials,
+            "ranking": [m["polymer_id"] for m in materials],
+            "how_to_read": ("reflection_floor = (1-R)^2 is the most a sheet of this material transmits, even at "
+                            "0 mm. headroom_below_floor = floor - mean_T: what absorption still removes at this "
+                            "thickness (~0 = reflection-limited, thickness cannot help; larger = absorption "
+                            "headroom). margin = mean_T - required (pass) or required - mean_T (stop); positive "
+                            "meets the spec.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -295,6 +370,7 @@ TOOLS = {
     "screen_single_polymers": screen_single_polymers,
     "evaluate_stacked_filters": evaluate_stacked_filters,
     "inspect_polymer_spectrum": inspect_polymer_spectrum,
+    "compare_materials": compare_materials,
 }
 
 

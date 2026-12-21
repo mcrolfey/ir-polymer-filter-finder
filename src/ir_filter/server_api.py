@@ -56,6 +56,19 @@ class CurvesIn(BaseModel):
     high_um: float = 25.0
 
 
+class CompareIn(BaseModel):
+    """Same flat arguments the compare_materials tool takes, for the UI / scripts."""
+    polymer_ids: list[str]
+    thickness_mm: float = 1.0
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -201,6 +214,14 @@ def screen_stacks(spec: FilterSpec, top_k: int = 10):
 @app.get("/polymers/{polymer_id}")
 def inspect(polymer_id: str, thickness_mm: float = 1.0):
     return _guard(tools.inspect_polymer_spectrum, polymer_id, thickness_mm)
+
+
+@app.post("/api/compare")
+def compare(body: CompareIn):
+    """Side-by-side explanation of why materials win: per-band margin, reflection floor, absorption headroom."""
+    return _guard(tools.compare_materials, body.polymer_ids, body.thickness_mm, body.pass_bands_um,
+                  body.stop_bands_um, body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
+                  body.spectral_weighting)
 
 
 @app.post("/chat")
