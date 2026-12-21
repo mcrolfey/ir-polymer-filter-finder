@@ -82,7 +82,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.res { cursor: pointer; }
 tr.res:hover td { background: var(--surface-2); }
 tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border);
+input[type=text], input[type=search] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border);
                    border-radius: 6px; background: var(--surface-1); }
 .up-item { display: flex; gap: 8px; align-items: center; font-size: 12.5px; padding: 4px 0; border-top: 1px solid var(--border); }
 .up-item span { flex: 1; }
@@ -168,6 +168,7 @@ input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border
         <div class="seg" role="group" aria-label="Search mode" style="flex:0 0 auto">
           <button data-mode="single" aria-pressed="true">Single sheets</button>
           <button data-mode="stack" aria-pressed="false">Two-sheet stacks</button>
+          <button data-mode="stack3" aria-pressed="false">Three-sheet stacks</button>
         </div>
         <button class="primary" id="runBtn" style="flex:0 0 auto; margin-left:auto">Run screening</button>
       </div>
@@ -186,7 +187,8 @@ input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border
 
     <section class="card">
       <h2>Material browser</h2>
-      <div class="row">
+      <input type="search" id="polySearch" placeholder="Filter by name, family or id…" aria-label="Filter materials">
+      <div class="row" style="margin-top:8px">
         <select id="polySel" aria-label="Polymer"></select>
         <input type="number" id="polyT" value="1" min="0.001" step="0.1" style="flex:0 0 80px" aria-label="Thickness mm">
         <span style="flex:0 0 auto;color:var(--text-secondary);font-size:12px">mm</span>
@@ -246,13 +248,17 @@ input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border
           <label for="xhi" style="margin:0">to</label><input type="number" id="xhi" value="2.5" step="0.5" style="width:70px">
           <span style="font-size:12px;color:var(--text-secondary)">µm</span>
         </span>
+        <button class="link" id="svgDl" title="Download this chart as a standalone SVG">SVG ↓</button>
       </div>
       <div id="chart"><div class="empty">Run a screening or pick a material to plot transmission curves.</div><div id="tip"></div></div>
       <div class="hint">Up to 3 curves; click result rows to toggle. Shaded: <span style="background:var(--band-pass);padding:0 4px">pass band</span> <span style="background:var(--band-stop);padding:0 4px">stop band</span>. Gaps mean no data, never zero.</div>
     </section>
 
     <section class="card">
-      <h2 id="resTitle">Results</h2>
+      <div style="display:flex;align-items:center;gap:8px">
+        <h2 id="resTitle" style="margin:0">Results</h2>
+        <button class="link" id="csvDl" style="margin-left:auto" disabled>Export CSV</button>
+      </div>
       <div id="sensorWarn"></div>
       <div id="results" class="hint">No screening run yet.</div>
     </section>
@@ -373,6 +379,7 @@ async function runScreen() {
   try {
     const r = await api("/api/screen", body);
     state.lastBands = { pass: body.pass_bands_um, stop: body.stop_bands_um, sensor: body.sensor };
+    state.lastSpec = body;
     autoRange();
     renderResults(r, body);
   } catch (e) { $("#specErr").textContent = e.message; }
@@ -397,12 +404,14 @@ function renderSensor(check) {
 }
 const sensorLabel = (k) => (state.sensors.find((s) => s.key === k) || { label: k }).label;
 const fmtBand = ([lo, hi]) => state.unit === "nm" ? `${fromUm(lo, "nm")}–${fromUm(hi, "nm")} nm` : `${lo}–${hi} µm`;
+const MODE_LABEL = { single: "single sheets", stack: "two-sheet stacks", stack3: "three-sheet stacks" };
 
 function renderResults(r, body) {
   renderSensor(r.sensor_check);
   const rows = r.candidates || r.stacks || [];
   state.results = rows;
-  $("#resTitle").textContent = `Results — ${body.mode === "stack" ? "two-sheet stacks" : "single sheets"} (${rows.length})`;
+  $("#csvDl").disabled = !rows.length;
+  $("#resTitle").textContent = `Results — ${MODE_LABEL[body.mode] || body.mode} (${rows.length})`;
   if (!rows.length) { $("#results").innerHTML = '<div class="hint">No candidates.</div>'; return; }
   const bandHdr = rows[0].bands.map((b, j) => {
     const w = rows.some((c) => c.bands[j].weighting);
@@ -413,13 +422,34 @@ function renderResults(r, body) {
       const v = b.mean_T == null ? "no data" : pct(b.mean_T, b.mean_T < 0.01 ? 2 : 1);
       const tip = [b.weighting && b.flat_mean_T != null ? `Weighted by ${b.weighting}. Flat average: ${pct(b.flat_mean_T, b.flat_mean_T < 0.01 ? 2 : 1)}` : "", b.note].filter(Boolean).join("\n");
       const note = tip ? ` title="${esc(tip)}"` : "";
-      return `<td class="num"${note}><span class="${b.passed ? "pass" : "fail"}">${b.passed ? "✓" : "✗"}</span> ${v}${b.note && b.note.startsWith("PARTIAL") ? " <span class='pill'>partial</span>" : ""}</td>`;
+      // margin vs the requirement, mirroring agent._band_facts ("short by" / "leaks")
+      const req = b.kind === "pass" ? body.min_pass_T : body.max_stop_T;
+      let margin = "";
+      if (b.mean_T != null && req != null) {
+        if (b.kind === "pass" && b.mean_T < req) margin = `<div class="basis">short by ${pct(req - b.mean_T)}</div>`;
+        else if (b.kind === "stop" && b.mean_T > req) margin = `<div class="basis">leaks +${pct(b.mean_T - req)}</div>`;
+      }
+      return `<td class="num"${note}><span class="${b.passed ? "pass" : "fail"}">${b.passed ? "✓" : "✗"}</span> ${v}${margin}${b.note && b.note.startsWith("PARTIAL") ? " <span class='pill'>partial</span>" : ""}</td>`;
     }).join("");
+    // loosest thresholds this candidate would satisfy ("to use it you would have to accept…")
+    let passT = null, stopT = null;
+    for (const b of c.bands) {
+      if (b.mean_T == null) continue;
+      if (b.kind === "pass") passT = passT == null ? b.mean_T : Math.min(passT, b.mean_T);
+      else stopT = stopT == null ? b.mean_T : Math.max(stopT, b.mean_T);
+    }
+    let accept = "";
+    if (!c.passed_all && c.confidence === "calibrated_transmission") {
+      const parts = [];
+      if (passT != null) parts.push(`accept pass ≥ ${pct(passT)}`);
+      if (stopT != null) parts.push(`accept stop ≤ ${pct(stopT)}`);
+      accept = parts.length ? `<div class="basis" title="What you would have to accept to call this candidate a pass">to use it: ${esc(parts.join(", "))}</div>` : "";
+    }
     return `<tr class="res" data-i="${i}">
       <td><b>${esc(c.names.join(" + "))}</b><div class="basis" title="${esc(c.data_basis || "")}">${(c.data_tags || []).map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}</div></td>
       <td class="num">${c.thicknesses_mm.map((t) => t + " mm").join(" + ")}</td>
       ${bands}
-      <td>${c.passed_all ? '<span class="pass">Meets spec</span>' : '<span class="fail">Fails</span>'}<div class="basis">${c.confidence === "calibrated_transmission" ? "calibrated" : "ranking only"}</div></td>
+      <td>${c.passed_all ? '<span class="pass">Meets spec</span>' : '<span class="fail">Fails</span>'}<div class="basis">${c.confidence === "calibrated_transmission" ? "calibrated" : "ranking only"}</div>${accept}</td>
     </tr>`;
   }).join("");
   $("#results").innerHTML = `<table><thead><tr><th>Material</th><th class="num">Best thickness</th>${bandHdr}<th>Verdict</th></tr></thead><tbody>${body_}</tbody></table>
@@ -429,6 +459,54 @@ function renderResults(r, body) {
   rows.slice(0, 3).forEach((c) => state.plotted.push({ ids: c.ids, thicknesses_mm: c.thicknesses_mm }));
   drawChart();
 }
+
+/* ---------- export ---------- */
+function downloadCSV() {
+  const rows = state.results;
+  if (!rows.length) return;
+  const spec = state.lastSpec || {};
+  const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
+  const head = ["Rank", "Material(s)", "IDs", "Thicknesses (mm)", "Meets spec", "Confidence",
+                ...rows[0].bands.map((b) => `${b.kind} ${b.low_um}-${b.high_um} um mean T (%)`)];
+  const lines = [head.map(q).join(",")];
+  rows.forEach((c, i) => {
+    lines.push([i + 1, c.names.join(" + "), c.ids.join(" | "), c.thicknesses_mm.map((t) => t).join(" + "),
+                c.passed_all ? "yes" : "no", c.confidence,
+                ...c.bands.map((b) => (b.mean_T == null ? "" : (b.mean_T * 100).toFixed(2)))].map(q).join(","));
+  });
+  lines.push(`# spec: pass ${JSON.stringify(spec.pass_bands_um || [])} um, stop ${JSON.stringify(spec.stop_bands_um || [])} um, min pass T ${spec.min_pass_T ?? ""}, max stop T ${spec.max_stop_T ?? ""}, thicknesses ${JSON.stringify(spec.thicknesses_mm || [])} mm`);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
+  a.download = `irff-${state.mode}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function downloadSVG() {
+  const svg = $("#chart svg");
+  if (!svg) return;
+  const cs = getComputedStyle(document.documentElement);
+  const vb = (svg.getAttribute("viewBox") || "0 0 800 380").split(/\s+/).map(Number);
+  const W = vb[2] || 800, H = vb[3] || 380;
+  const clone = svg.cloneNode(true);
+  clone.querySelectorAll("#xh, #hit, #dots").forEach((n) => n.remove());
+  const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  bg.setAttribute("width", W); bg.setAttribute("height", H);
+  bg.setAttribute("fill", cs.getPropertyValue("--surface-1").trim() || "#fff");
+  clone.insertBefore(bg, clone.firstChild);
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.setAttribute("width", W); clone.setAttribute("height", H);
+  clone.setAttribute("font-family", "system-ui, -apple-system, 'Segoe UI', sans-serif");
+  // resolve CSS variables so the file is readable outside this page
+  const s = new XMLSerializer().serializeToString(clone)
+    .replace(/var\((--[\w-]+)\)/g, (m, name) => cs.getPropertyValue(name).trim() || "#888");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([s], { type: "image/svg+xml" }));
+  a.download = "irff-chart.svg";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+$("#csvDl").onclick = downloadCSV;
+$("#svgDl").onclick = downloadSVG;
 
 /* ---------- chart ---------- */
 const key = (it) => it.ids.join("|") + "@" + it.thicknesses_mm.join("|");
@@ -546,19 +624,27 @@ function renderChart(lo, hi) {
 window.addEventListener("resize", () => chartData && state.plotted.length && renderChart(+$("#xlo").value, +$("#xhi").value));
 
 /* ---------- material browser ---------- */
-function fillPolymers(selectId) {
+function fillPolymers(selectId, query = "") {
+  const q = query.trim().toLowerCase();
+  const match = (p) => !q || p.name.toLowerCase().includes(q)
+    || String(p.family || "").toLowerCase().includes(q) || p.polymer_id.toLowerCase().includes(q);
   const mine = (p) => p.polymer_id.startsWith("USER-");
   const groups = [["My measurements", (p) => mine(p)],
                   ["Calibrated (from n,k)", (p) => !mine(p) && p.confidence === "calibrated_transmission"],
                   ["Ranking only (thickness unknown)", (p) => !mine(p) && p.confidence !== "calibrated_transmission"]];
   $("#polySel").innerHTML = groups.map(([label, f]) => {
-    const opts = state.polymers.filter(f).map((p) => `<option value="${esc(p.polymer_id)}">${esc(p.name)}</option>`).join("");
+    const opts = state.polymers.filter((p) => match(p) && f(p)).map((p) => `<option value="${esc(p.polymer_id)}">${esc(p.name)}</option>`).join("");
     return opts ? `<optgroup label="${label}">${opts}</optgroup>` : "";
   }).join("");
   if (selectId) $("#polySel").value = selectId;
   showPolyInfo();
   renderUploads();
 }
+$("#polySearch").oninput = () => {
+  const prev = $("#polySel").value;
+  fillPolymers(null, $("#polySearch").value);
+  if ([...$("#polySel").options].some((o) => o.value === prev)) { $("#polySel").value = prev; showPolyInfo(); }
+};
 function showPolyInfo() {
   const p = state.polymers.find((x) => x.polymer_id === $("#polySel").value);
   $("#polyInfo").innerHTML = p ? `${p.coverage_um[0]}–${p.coverage_um[1]} µm · ${p.data_tags.map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}` : "";
@@ -727,7 +813,7 @@ function loadFromToolCalls(calls) {
   $("#lightSrc").value = a.light_source || "";
   if (a.thicknesses_mm && a.thicknesses_mm.length) { $("#tmin").value = Math.min(...a.thicknesses_mm); $("#tmax").value = Math.max(...a.thicknesses_mm); }
   else { $("#tmin").value = 0.05; $("#tmax").value = 3; }
-  const mode = last.tool === "evaluate_stacked_filters" ? "stack" : "single";
+  const mode = last.tool === "screen_single_polymers" ? "single" : (a.layers === 3 ? "stack3" : "stack");
   document.querySelector(`[data-mode=${mode}]`).click();
   runScreen();
 }
