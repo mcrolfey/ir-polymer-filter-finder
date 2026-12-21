@@ -27,7 +27,7 @@ DEFAULT_LIBRARY = Path(__file__).resolve().parents[2] / "data" / "processed" / "
 
 
 @lru_cache(maxsize=1)
-def get_library() -> Library:
+def _base_library() -> Library:
     """Load, in order: IRFF_LIBRARY=<dir> | data/processed/library (scripts/build_library.py)
     | the synthetic demo library. IRFF_LIBRARY=demo forces the demo."""
     root = os.environ.get("IRFF_LIBRARY")
@@ -38,6 +38,32 @@ def get_library() -> Library:
     if (DEFAULT_LIBRARY / "index.sqlite").exists():
         return Library.load(DEFAULT_LIBRARY)
     return Library(demo_library())
+
+
+_COMBINED: dict = {"key": None, "lib": None}
+
+
+def get_library() -> Library:
+    """Built library plus the user's uploads (data/user/library). Uploads are re-read whenever
+    their index changes, so a long-running MCP server sees new uploads without a restart."""
+    from . import user_lib
+    base = _base_library()
+    if os.environ.get("IRFF_LIBRARY") == "demo" and "IRFF_USER_LIBRARY" not in os.environ:
+        return base  # tests: never mix in a real user's uploads
+    key = (id(base), str(user_lib.user_dir()), user_lib.user_mtime())
+    if _COMBINED["key"] != key:
+        user = user_lib.load_user_library().all()
+        _COMBINED.update(key=key, lib=Library(base.all() + [s for s in user if s.polymer_id not in
+                                                            {b.polymer_id for b in base.all()}]))
+    return _COMBINED["lib"]
+
+
+def _clear_library_cache() -> None:
+    _base_library.cache_clear()
+    _COMBINED["key"] = None
+
+
+get_library.cache_clear = _clear_library_cache  # type: ignore[attr-defined]
 
 
 SPEC_FILE = Path(os.environ.get("IRFF_SPEC_FILE", Path(__file__).resolve().parents[2] / "logs" / "current_spec.json"))
@@ -126,6 +152,9 @@ _FLAG_TEXT = {
     "thin_film_semiconductor": "organic semiconductor measured as a thin film (0.19-1.7 um); a research material, "
                                "not sold as sheet stock",
     "biofouled": "measured after biofouling/weathering in the environment, not as-new plastic",
+    "user_measured": "your own uploaded measurement",
+    "user_calibrated": "measured in transmission at a known thickness; rescaled to other thicknesses with "
+                       "Beer-Lambert (surface reflection removed using the refractive index you gave)",
     "lab_cured_resin": "lab-made cured resin (research sample), not a commercial sheet",
     "interpolated_gap_0.43_0.48um": "no measurement between 0.43 and 0.48 um; values there are interpolated across the absorption edge",
     "nir_only": "data covers 0.25-2.5 um only (no mid-IR)",
@@ -143,7 +172,7 @@ _FLAG_TEXT = {
 _FLAG_SHORT = {
     "nk_derived": "from n,k", "neat_polymer": "neat resin", "coarse_ir_sampling_above_2um": "coarse IR",
     "ir_only": "IR only", "far_ir_only": "far-IR/THz only",
-    "thin_film_semiconductor": "thin-film semiconductor", "biofouled": "biofouled", "lab_cured_resin": "lab resin", "nir_only": "UV-NIR only", "atr_approximate": "ATR proxy", "synthetic": "SYNTHETIC",
+    "thin_film_semiconductor": "thin-film semiconductor", "biofouled": "biofouled", "user_measured": "my measurement", "user_calibrated": "known thickness", "lab_cured_resin": "lab resin", "nir_only": "UV-NIR only", "atr_approximate": "ATR proxy", "synthetic": "SYNTHETIC",
     "interpolated_gap_0.43_0.48um": "gap 430-480 nm",
     "uncalibrated_thickness": "ranking only", "consumer_plastic": "consumer product",
     "mid_ir_only": "mid-IR only", "nir_reflectance_like": "NIR 1.05-2.6 um", "pigmented_or_opaque": "pigmented/opaque", "microparticle": "uFTIR particles",

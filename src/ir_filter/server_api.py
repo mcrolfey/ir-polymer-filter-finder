@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import File, Form, UploadFile, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -107,6 +107,64 @@ def ask_spec(body: AskSpecIn):
         raise HTTPException(422, str(e))
     except Exception as e:  # LM Studio not running, model not loaded, ...
         raise HTTPException(503, f"LLM backend unavailable: {type(e).__name__}: {e}")
+
+
+def _upload_summary(info: dict) -> dict:
+    x, y = info["x"], info["y"]
+    step = max(1, len(x) // 400)
+    return {k: v for k, v in info.items() if k not in ("x", "y")} | {
+        "preview": {"x": [float(v) for v in x[::step]], "y": [float(v) for v in y[::step]]}}
+
+
+@app.post("/api/upload/preview")
+async def upload_preview(file: UploadFile = File(...)):
+    """Read a CSV/TXT/JCAMP file and report what was found plus unit guesses. Nothing is saved."""
+    from .user_lib import read_upload
+    try:
+        return _upload_summary(read_upload(await file.read(), file.filename or "upload"))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...), name: str = Form(""), xunits: str = Form(...),
+                 yunits: str = Form(...), technique: str = Form("transmission"),
+                 thickness_mm: float | None = Form(None), refractive_index: float = Form(1.5),
+                 family: str = Form(""), notes: str = Form("")):
+    """Save an uploaded spectrum to the user library (data/user/library)."""
+    from . import user_lib
+    if xunits not in ("cm-1", "um", "nm") or yunits not in ("transmittance_percent", "transmittance_fraction",
+                                                            "absorbance"):
+        raise HTTPException(422, "Unsupported units.")
+    if technique not in ("transmission", "atr_ftir", "reflectance"):
+        raise HTTPException(422, "Unsupported technique.")
+    try:
+        info = user_lib.read_upload(await file.read(), file.filename or "upload")
+        s = user_lib.build_spectrum(info, name=name, xunits=xunits, yunits=yunits, technique=technique,
+                                    thickness_mm=thickness_mm or None, refractive_index=refractive_index,
+                                    family=family, notes=notes)
+        s = user_lib.add_user_spectrum(s, {x.polymer_id for x in tools.get_library().all()})
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    entry = next(p for p in tools.list_polymers() if p["polymer_id"] == s.polymer_id)
+    return entry | {"warnings": info["warnings"]}
+
+
+@app.get("/api/user_spectra")
+def user_spectra():
+    return [p for p in tools.list_polymers() if p["polymer_id"].startswith("USER-")]
+
+
+@app.delete("/api/user_spectra/{polymer_id}")
+def delete_user_spectrum(polymer_id: str):
+    from . import user_lib
+    try:
+        user_lib.delete_user_spectrum(polymer_id)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+    return {"deleted": polymer_id}
 
 
 @app.get("/api/spec")

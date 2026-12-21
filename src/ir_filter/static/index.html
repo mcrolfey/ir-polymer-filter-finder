@@ -82,6 +82,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.res { cursor: pointer; }
 tr.res:hover td { background: var(--surface-2); }
 tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border);
+                   border-radius: 6px; background: var(--surface-1); }
+.up-item { display: flex; gap: 8px; align-items: center; font-size: 12.5px; padding: 4px 0; border-top: 1px solid var(--border); }
+.up-item span { flex: 1; }
 .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
 .pass { color: var(--ok); font-weight: 600; }
 .fail { color: var(--bad); font-weight: 600; }
@@ -183,6 +187,45 @@ tr.res.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
       </div>
       <div id="polyInfo" class="basis" style="margin-top:6px"></div>
       <button id="plotPoly" style="margin-top:8px">Add to chart</button>
+    </section>
+
+    <section class="card" id="uploadCard">
+      <h2>Add my spectrum</h2>
+      <div class="hint" style="margin-top:0">Upload your own measurement (CSV, TXT or JCAMP-DX: two columns, wavelength or
+        wavenumber and signal). With the sample thickness it becomes a <b>calibrated</b> entry that is rescaled to any
+        thickness; without it, it is ranking only.</div>
+      <input type="file" id="upFile" accept=".csv,.txt,.dat,.tsv,.jdx,.dx,.jcamp" style="margin-top:8px">
+      <div id="upFound" class="basis" style="margin-top:6px"></div>
+      <div id="upForm" hidden>
+        <label for="upName">Name</label>
+        <input type="text" id="upName" placeholder="e.g. Acrylic sheet from supplier X">
+        <div class="row">
+          <div><label for="upX">X axis</label><select id="upX">
+            <option value="cm-1">Wavenumber (cm⁻¹)</option><option value="um">Wavelength (µm)</option>
+            <option value="nm">Wavelength (nm)</option></select></div>
+          <div><label for="upY">Y axis</label><select id="upY">
+            <option value="transmittance_percent">Transmittance (%)</option>
+            <option value="transmittance_fraction">Transmittance (0–1)</option>
+            <option value="absorbance">Absorbance</option></select></div>
+        </div>
+        <div class="row">
+          <div><label for="upTech">Measurement</label><select id="upTech">
+            <option value="transmission">Transmission</option><option value="atr_ftir">ATR</option>
+            <option value="reflectance">Reflectance</option></select></div>
+          <div><label for="upThick">Sample thickness (mm)</label>
+            <input type="number" id="upThick" min="0.001" step="0.01" placeholder="unknown"></div>
+        </div>
+        <div class="row">
+          <div><label for="upN">Refractive index</label><input type="number" id="upN" value="1.5" min="1" max="4" step="0.01"></div>
+          <div><label for="upFam">Polymer family (optional)</label><input type="text" id="upFam" placeholder="e.g. acrylic"></div>
+        </div>
+        <label for="upNotes">Notes (optional)</label>
+        <input type="text" id="upNotes" placeholder="grade, colour, supplier, instrument…">
+        <div id="upCal" class="basis" style="margin-top:6px"></div>
+        <button class="primary" id="upSave" style="margin-top:8px">Save to library</button>
+      </div>
+      <div id="upErr" class="err"></div>
+      <div id="upList" style="margin-top:10px"></div>
     </section>
   </div>
 
@@ -491,6 +534,19 @@ function renderChart(lo, hi) {
 window.addEventListener("resize", () => chartData && state.plotted.length && renderChart(+$("#xlo").value, +$("#xhi").value));
 
 /* ---------- material browser ---------- */
+function fillPolymers(selectId) {
+  const mine = (p) => p.polymer_id.startsWith("USER-");
+  const groups = [["My measurements", (p) => mine(p)],
+                  ["Calibrated (from n,k)", (p) => !mine(p) && p.confidence === "calibrated_transmission"],
+                  ["Ranking only (thickness unknown)", (p) => !mine(p) && p.confidence !== "calibrated_transmission"]];
+  $("#polySel").innerHTML = groups.map(([label, f]) => {
+    const opts = state.polymers.filter(f).map((p) => `<option value="${esc(p.polymer_id)}">${esc(p.name)}</option>`).join("");
+    return opts ? `<optgroup label="${label}">${opts}</optgroup>` : "";
+  }).join("");
+  if (selectId) $("#polySel").value = selectId;
+  showPolyInfo();
+  renderUploads();
+}
 function showPolyInfo() {
   const p = state.polymers.find((x) => x.polymer_id === $("#polySel").value);
   $("#polyInfo").innerHTML = p ? `${p.coverage_um[0]}–${p.coverage_um[1]} µm · ${p.data_tags.map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}` : "";
@@ -504,6 +560,70 @@ $("#plotPoly").onclick = () => {
   if (!state.plotted.some((p) => key(p) === key(it))) { if (state.plotted.length >= 3) state.plotted.shift(); state.plotted.push(it); }
   drawChart();
 };
+
+/* ---------- uploads ---------- */
+let upFileObj = null;
+function updateCalNote() {
+  const t = +$("#upThick").value, tech = $("#upTech").value;
+  $("#upCal").innerHTML = tech === "transmission" && t > 0
+    ? "Calibrated: transmission will be rescaled from this thickness to any other."
+    : "Ranking only: without a known thickness (or for ATR/reflectance) the % values are relative, not real transmittance.";
+}
+["upThick", "upTech"].forEach((id) => $("#" + id).addEventListener("input", updateCalNote));
+$("#upFile").onchange = async () => {
+  $("#upErr").textContent = ""; $("#upForm").hidden = true; $("#upFound").textContent = "";
+  upFileObj = $("#upFile").files[0];
+  if (!upFileObj) return;
+  const fd = new FormData(); fd.append("file", upFileObj);
+  try {
+    const r = await fetch("/api/upload/preview", { method: "POST", body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.statusText);
+    $("#upX").value = j.xunits_guess; $("#upY").value = j.yunits_guess; $("#upTech").value = j.technique_guess;
+    $("#upName").value = j.title || "";
+    const f = (v) => +v.toPrecision(5);
+    $("#upFound").innerHTML = `${esc(j.format)}: ${j.n_points} points, x ${f(j.x_range[0])}–${f(j.x_range[1])}, `
+      + `y ${f(j.y_range[0])}–${f(j.y_range[1])}. <b>Check the units below</b> (guessed from the numbers).`
+      + (j.warnings.length ? `<br>${j.warnings.map(esc).join("<br>")}` : "");
+    $("#upForm").hidden = false; updateCalNote();
+  } catch (e) { $("#upErr").textContent = e.message; }
+};
+$("#upSave").onclick = async () => {
+  $("#upErr").textContent = "";
+  if (!upFileObj) return;
+  const fd = new FormData();
+  fd.append("file", upFileObj);
+  for (const [k, id] of [["name", "upName"], ["xunits", "upX"], ["yunits", "upY"], ["technique", "upTech"],
+                         ["refractive_index", "upN"], ["family", "upFam"], ["notes", "upNotes"]]) fd.append(k, $("#" + id).value);
+  if (+$("#upThick").value > 0) fd.append("thickness_mm", $("#upThick").value);
+  const btn = $("#upSave"); btn.disabled = true;
+  try {
+    const r = await fetch("/api/upload", { method: "POST", body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.statusText);
+    state.polymers = await api("/api/polymers");
+    fillPolymers(j.polymer_id);
+    $("#upForm").hidden = true; $("#upFile").value = ""; upFileObj = null;
+    $("#upFound").innerHTML = `Saved as <b>${esc(j.name)}</b> (${j.confidence === "calibrated_transmission" ? "calibrated" : "ranking only"}). `
+      + "It is now included in every screening, and plotted below.";
+    $("#plotPoly").click();
+  } catch (e) { $("#upErr").textContent = e.message; }
+  finally { btn.disabled = false; }
+};
+function renderUploads() {
+  const mine = state.polymers.filter((p) => p.polymer_id.startsWith("USER-"));
+  $("#upList").innerHTML = mine.length ? "<div class='basis'>My measurements</div>" + mine.map((p) =>
+    `<div class="up-item"><span>${esc(p.name)} <span class="pill">${p.confidence === "calibrated_transmission" ? "calibrated" : "ranking only"}</span></span>`
+    + `<button class="link" data-del="${esc(p.polymer_id)}">Delete</button></div>`).join("") : "";
+  document.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Delete this uploaded spectrum? This cannot be undone.")) return;
+    const r = await fetch("/api/user_spectra/" + encodeURIComponent(b.dataset.del), { method: "DELETE" });
+    if (!r.ok) { $("#upErr").textContent = (await r.json()).detail; return; }
+    state.plotted = state.plotted.filter((it) => !it.ids.includes(b.dataset.del));
+    state.polymers = await api("/api/polymers");
+    fillPolymers(); drawChart();
+  });
+}
 
 /* ---------- chat ---------- */
 function md(src) {
@@ -606,12 +726,7 @@ function loadFromToolCalls(calls) {
     state.sensors = meta.sensors; state.polymers = polys;
     $("#model").textContent = `LLM: ${meta.model}`;
     for (const s of meta.sensors) $("#sensor").insertAdjacentHTML("beforeend", `<option value="${esc(s.key)}">${esc(s.label)} (${s.low_um}–${s.high_um} µm)</option>`);
-    const groups = [["calibrated_transmission", "Calibrated (from n,k)"], ["relative_proxy", "Ranking only (thickness unknown)"]];
-    for (const [conf, label] of groups) {
-      const opts = polys.filter((p) => p.confidence === conf).map((p) => `<option value="${esc(p.polymer_id)}">${esc(p.name)}</option>`).join("");
-      if (opts) $("#polySel").insertAdjacentHTML("beforeend", `<optgroup label="${label}">${opts}</optgroup>`);
-    }
-    showPolyInfo();
+    fillPolymers();
     syncSpec();  // what the form shows is what the LLM sees
   } catch (e) { $("#specErr").textContent = "Could not reach the server: " + e.message; }
 })();

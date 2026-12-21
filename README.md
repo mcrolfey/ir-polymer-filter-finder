@@ -126,7 +126,24 @@ values. **A gap in a curve means "no data", never zero transmission.**
 
 ### 4. Material browser
 Pick any material, set a thickness and press **Add to chart** to see its full transmission curve. The
-dropdown separates **Calibrated** materials from **Ranking only** ones (see below).
+dropdown separates **My measurements**, **Calibrated** materials and **Ranking only** ones (see below).
+
+### 5. Add my spectrum
+Upload your own measurement of a sheet, and it joins the library straight away: every screening, stack
+search, chart and LLM answer includes it.
+
+1. **Choose file**: CSV, TXT, TSV or JCAMP-DX (`.jdx`/`.dx`). Two columns, wavelength or wavenumber and
+   signal; header lines, extra columns and European `1,23;4,56` decimals are handled.
+2. **Check the units.** The tool guesses them from the numbers (e.g. 600–4000 → cm⁻¹, values up to 100 →
+   % transmittance) and shows what it found. Correct them if needed.
+3. **Enter the sample thickness** if you know it. A transmission measurement with a known thickness becomes
+   **calibrated**: it is rescaled to any thickness with Beer–Lambert, after removing surface reflection
+   using the refractive index you give (1.5 suits most plastics). Without a thickness, or for ATR or
+   reflectance data, it is **ranking only**.
+4. **Save to library.** It is plotted at once and appears under *My measurements*, with a **Delete** button.
+
+Uploads are stored in `data/user/library` (git-ignored, kept separate, so rebuilding the public library
+never touches them). The ID is `USER-` plus the name, e.g. `USER-ACRYLIC-SHEET-FROM-SUPPLIER-X`.
 
 ---
 
@@ -266,7 +283,8 @@ folders, which in the published zip are copies of the nylon-fragment and polysty
 | AWI/Primpke plate-reader database (Zenodo 10126851) | Non-commercial licence |
 
 ### Adding your own spectra
-Readers are included for JCAMP-DX (`ingest.jcamp.read_jcamp`), CSV (`ingest.csv_reader.read_csv`) and
+The easy way is the **Add my spectrum** panel in the web UI (see [Using the web UI](#using-the-web-ui)) or
+`POST /api/upload`. For bulk additions to the built library, readers are included for JCAMP-DX (`ingest.jcamp.read_jcamp`), CSV (`ingest.csv_reader.read_csv`) and
 refractiveindex.info YAML (`ingest.nk.read_refractiveindex`). Spectra with a known sample thickness are
 treated as calibrated.
 
@@ -334,6 +352,10 @@ at http://127.0.0.1:8000/docs.
 | `GET` | `/api/polymers` | List library materials |
 | `POST` | `/api/curves` | Transmission curves for chosen materials and thicknesses |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
+| `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
+| `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |
+| `GET` | `/api/user_spectra` | List your uploads |
+| `DELETE` | `/api/user_spectra/{id}` | Delete one of your uploads (`USER-` IDs only) |
 | `GET` | `/api/meta` | Detectors, LLM model name and endpoint |
 
 Example (PowerShell):
@@ -354,6 +376,7 @@ Specs are always in micrometres (µm), with transmission as a fraction from 0 to
 | `IRFF_MODEL` | `qwen/qwen3.5-9b` | Model name |
 | `IRFF_API_KEY` | `lm-studio` | API key for hosted endpoints |
 | `IRFF_LIBRARY` | `data/processed/library` | Library folder; `demo` forces the synthetic test library |
+| `IRFF_USER_LIBRARY` | `data/user/library` | Where uploaded spectra are stored |
 | `IRFF_SPEC_FILE` | `logs/current_spec.json` | Where the UI's current spec is shared |
 
 ---

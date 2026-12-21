@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -48,7 +49,7 @@ class Library:
     def save(self, root: str | Path) -> None:
         root = Path(root)
         (root / "arrays").mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(root / "index.sqlite") as db:
+        with closing(sqlite3.connect(root / "index.sqlite")) as db, db:  # close: Windows locks open files
             db.executescript(_SCHEMA)
             for s in self._by_id.values():
                 db.execute("INSERT OR REPLACE INTO polymers VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
@@ -61,13 +62,14 @@ class Library:
     def load(cls, root: str | Path) -> "Library":
         root = Path(root)
         lib = cls()
-        with sqlite3.connect(root / "index.sqlite") as db:
+        with closing(sqlite3.connect(root / "index.sqlite")) as db:
             db.row_factory = sqlite3.Row
             for r in db.execute("SELECT * FROM polymers"):
-                arr = np.load(root / "arrays" / f"{r['polymer_id']}.npz")
+                with np.load(root / "arrays" / f"{r['polymer_id']}.npz") as arr:
+                    wl, absorb = arr["wavelength_um"], arr["absorbance"]
                 lib.add(Spectrum(
-                    polymer_id=r["polymer_id"], name=r["name"], wavelength_um=arr["wavelength_um"],
-                    absorbance=arr["absorbance"], mode=r["mode"], ref_thickness_mm=r["ref_thickness_mm"],
+                    polymer_id=r["polymer_id"], name=r["name"], wavelength_um=wl,
+                    absorbance=absorb, mode=r["mode"], ref_thickness_mm=r["ref_thickness_mm"],
                     refractive_index=r["refractive_index"], family=r["family"] or "",
                     additives=r["additives"] or "", source=r["source"] or "", flags=json.loads(r["flags"])))
         return lib
