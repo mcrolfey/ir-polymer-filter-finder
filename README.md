@@ -1,7 +1,7 @@
 # IR-Polymer Filter Finder
 
 **Find plastic sheets that work as optical filters.** Tell it which wavelengths should get through (pass
-bands) and which should be blocked (stop bands), and it screens a library of measured polymer spectra to
+bands) and which should be blocked (stop bands), and it screens a library of measured spectra to
 find the best single sheet, two- or three-sheet stack, and the thickness to use.
 
 It is built for cheap, quick filters for cameras and sensors: for example a piece of acrylic in front of a
@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  80 measured spectra)    │                           │ in every band, pass / fail    │
+  │  92 measured spectra)    │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 33 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 45 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -224,7 +224,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (33), the core library
+### Calibrated materials (45), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -243,9 +243,14 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Far-IR / terahertz:** Kapton | 3 (Smith, Cunningham, Sahin) | 29 µm–3 mm |
 | Kapton, mid-IR (Kawka) | 1 | 1.8–5 µm |
 | **Organic semiconductor films:** MDMO-PPV, F8BT, PTB7, PDCBT, PBDB-T-2F (PM6), ZZ50 | 1 each (Kamptner) | 0.19–1.7 µm |
+| **Inorganic bulk windows:** NaCl, CsI, ZnSe, ZnS, BaF2, sapphire (e + o ray), fused silica, YAG, GaAs, Si, MgO | 1 each (Querry, Franta, Synowicki) | 0.02–400 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
-physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*.
+physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
+inorganic windows are the classic IR-window bulk crystals and glasses (not polymers): measured complex index
+of the solid itself, tagged *inorganic window* — no pigments, fillers or UV stabilisers to speak of. Sapphire
+uses the e-ray and o-ray Querry files; the database's plain Al2O3/Querry entry is an oxidised aluminium
+mirror, not sapphire.
 
 Most IR data are from Zhang et al., *Appl. Opt.* 59, 2337 (2020) and *JQSRT* 252, 107063 (2020).
 
@@ -284,6 +289,7 @@ folders, which in the published zip are copies of the nylon-fragment and polysty
 | NIST, SDBS, SpectraBase | Terms of use forbid bulk download |
 | PubChem | No IR spectra |
 | Formula-only n data (CR-39, Zeonex, PVA, PLA, cellulose, SU-8 and others) | Refractive index only, no absorption (k), so transmission can't be computed |
+| Other inorganic n,k sets (CaF2, SrF2, CdF2, KBr, LiF, TlBr, Ge, MgF2, TiO2, Ta2O5, HfO2, Si3N4, SiC, ZnTe) and the glass folder | k-only, formula-only, phonon-region only, thin films, or no tabulated k in the useful window; the 12 bulk windows above cover the useful IR range |
 | Thin-film resists (ma-N, Nanoscribe IP) | Lithography resists, not filter materials |
 | Polymer Tg/Tm IR dataset (Zenodo 16024594) | Labelled CC-BY, but its sample codes match SpectraBase IDs, whose terms forbid redistribution |
 | Transparent-wood polymers (Zenodo 19233176) | Spreadsheet corrupted (numbers saved as times, columns mislabelled, %T above 100) |
