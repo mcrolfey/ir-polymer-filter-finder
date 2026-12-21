@@ -1,9 +1,11 @@
 """Adapters for open FTIR datasets without known sample thickness (-> ranking-only entries).
 
 FTIR-Plastics (Zenodo 10736650, CC-BY 4.0)
-    One wide CSV per resolution: IDE, Polymer, Technic, Sample, BR, RST, then x,y pairs
-    (cm-1, %T). 500 replicates per polymer; some replicates are blank (flat ~100 %T), so we take
-    the median after dropping replicates that correlate poorly with the first-pass median.
+    One wide CSV per resolution setting: IDE, Polymer, Technic, Sample, BR, RST, then x,y pairs
+    (cm-1, %T). The record ships the same 3,000 samples twice -- C4 at 4 cm-1 resolution and C8 at
+    8 cm-1, 500 replicates per polymer each -- so the files are pooled into up to 1000 replicates
+    per polymer. Some replicates are blank (flat ~100 %T) or disagree in shape, so we take the
+    median after dropping those that correlate poorly with the first-pass median.
 
 Penso FTIR_Spectra (Zenodo 19355069, CC-BY 4.0)
     Hamamatsu NIR FTIR engine, 1.05-2.58 um, absorbance (a.u., baseline-referenced: can be < 0).
@@ -42,19 +44,25 @@ def robust_median(Y: np.ndarray, min_corr: float = 0.8) -> tuple[np.ndarray, int
     return np.median(Y[keep], axis=0), int(keep.sum())
 
 
-def read_ftir_plastics(csv_path: str | Path, source: str) -> list[Spectrum]:
+def read_ftir_plastics(csv_paths: list[str | Path], source: str) -> list[Spectrum]:
+    """Robust-median spectrum per polymer, pooling the replicates from every resolution file given.
+
+    The C4 (4 cm-1) and C8 (8 cm-1) files hold the same samples, so every row is interpolated onto
+    the first file's wavenumber grid and both resolutions contribute to one median per polymer.
+    """
     csv.field_size_limit(10**9)
     groups: dict[str, list[np.ndarray]] = defaultdict(list)
     x_ref = None
-    with open(csv_path, newline="", encoding="utf-8", errors="replace") as f:
-        r = csv.reader(f)
-        next(r)
-        for row in r:
-            x = np.asarray(row[6::2], float)
-            y = np.asarray(row[7::2], float)
-            if x_ref is None:
-                x_ref = x
-            groups[row[1].strip().upper()].append(np.interp(x_ref, x, y))
+    for csv_path in csv_paths:
+        with open(csv_path, newline="", encoding="utf-8", errors="replace") as f:
+            r = csv.reader(f)
+            next(r)
+            for row in r:
+                x = np.asarray(row[6::2], float)
+                y = np.asarray(row[7::2], float)
+                if x_ref is None:
+                    x_ref = x
+                groups[row[1].strip().upper()].append(np.interp(x_ref, x, y))
     out = []
     for poly, ys in sorted(groups.items()):
         med, n_used = robust_median(np.array(ys))

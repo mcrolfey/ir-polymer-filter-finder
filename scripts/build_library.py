@@ -19,7 +19,10 @@ from ir_filter.ingest.open_ftir import (read_ftir_plastics, read_kozloski,  # no
 from ir_filter.store import Library  # noqa: E402
 
 RAW = ROOT / "data" / "raw" / "refractiveindex"
-FTIR_PLASTICS = ROOT / "data" / "raw" / "ftir_plastics" / "extracted" / "FTIR-PLASTIC-c4" / "FTIR_PLASTIC_c4.csv"
+FTIR_PLASTICS = [  # the same samples at two resolutions; read_ftir_plastics pools them into one median
+    ROOT / "data" / "raw" / "ftir_plastics" / "extracted" / "FTIR-PLASTIC-c4" / "FTIR_PLASTIC_c4.csv",
+    ROOT / "data" / "raw" / "ftir_plastics" / "extracted" / "FTIR-PLASTIC-c8" / "FTIR_PLASTIC_c8.csv",
+]
 PENSO = ROOT / "data" / "raw" / "penso_ftir" / "extracted"
 KOZLOSKI = ROOT / "data" / "raw" / "kozloski_dryad" / "extracted" / "Test_spectra_library"
 KOZLOSKI_BIO = ROOT / "data" / "raw" / "kozloski_dryad" / "extracted" / "Biofouled_spectra_library"
@@ -91,8 +94,9 @@ def main() -> int:
         print(f"{pid:22s} {lo:6.3f}-{hi:6.2f} um  n={s.refractive_index}")
     # Optional uncalibrated sets (scripts/fetch_ftir_datasets.py): ranking-only entries.
     extra = []
-    if FTIR_PLASTICS.exists():
-        extra += read_ftir_plastics(FTIR_PLASTICS, "FTIR-Plastics, Zenodo doi:10.5281/zenodo.10736650 (CC-BY 4.0)")
+    present = [p for p in FTIR_PLASTICS if p.exists()]
+    if present:
+        extra += read_ftir_plastics(present, "FTIR-Plastics, Zenodo doi:10.5281/zenodo.10736650 (CC-BY 4.0)")
     else:
         print("(FTIR-Plastics not downloaded: skipped)")
     penso_root = next(PENSO.glob("*FTIR_Spectra*"), None) if PENSO.exists() else None

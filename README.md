@@ -258,7 +258,7 @@ Real-world plastics measured without a known thickness. Useful for comparing gra
 
 | Dataset | What's in it | Range | Licence |
 |---|---|---|---|
-| **FTIR-Plastics** ([Zenodo](https://doi.org/10.5281/zenodo.10736650)) | Consumer PET, HDPE, LDPE, PP, PS, PVC (median of up to 500 scans each) | 2.5–25 µm | CC-BY 4.0 |
+| **FTIR-Plastics** ([Zenodo](https://doi.org/10.5281/zenodo.10736650)) | Consumer PET, HDPE, LDPE, PP, PS, PVC (median of up to 1000 scans each: the 4 cm⁻¹ and 8 cm⁻¹ resolution sets pooled) | 2.5–25 µm | CC-BY 4.0 |
 | **Penso FTIR_Spectra** ([Zenodo](https://doi.org/10.5281/zenodo.19355069)) | 21 PET, HDPE and PP household items, with colour, opacity and product | 1.05–2.58 µm | CC-BY 4.0 |
 | **Kozloski, Cowger & Arienzo µFTIR** ([Dryad](https://doi.org/10.5061/dryad.f1vhhmh59)) | 12 synthetic polymers measured as microscope particles and fibres, plus nylon, PP, PS and PVC after biofouling in river water (8 sets: wet and dry) | 2.5–14.8 µm | CC0 |
 
