@@ -33,6 +33,8 @@ class ScreenIn(BaseModel):
     min_pass_T: float = 0.7
     max_stop_T: float = 0.01
     sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
     thicknesses_mm: list[float] | None = None
     mode: str = Field("single", pattern="^(single|stack)$")
     top_k: int = 10
@@ -72,7 +74,8 @@ def meta():
     from .agent import DEFAULT_MODEL
     import os
     from .engine.sensors import SENSORS
-    return {"sensors": [s.model_dump() for s in SENSORS.values()],
+    from .engine.response import describe as _resp
+    return {"sensors": [s.model_dump() for s in SENSORS.values()], "light_sources": _resp()["sources"],
             "model": os.environ.get("IRFF_MODEL", DEFAULT_MODEL),
             "llm_base_url": os.environ.get("IRFF_BASE_URL", "http://localhost:1234/v1")}
 
@@ -86,7 +89,7 @@ def polymers():
 def screen(body: ScreenIn):
     fn = tools.screen_single_polymers if body.mode == "single" else tools.evaluate_stacked_filters
     return _guard(fn, body.pass_bands_um, body.stop_bands_um, body.min_pass_T, body.max_stop_T,
-                  body.sensor, body.thicknesses_mm, body.top_k)
+                  body.sensor, body.thicknesses_mm, body.top_k, body.light_source, body.spectral_weighting)
 
 
 @app.put("/api/spec")

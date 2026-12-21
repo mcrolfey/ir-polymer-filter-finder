@@ -67,7 +67,8 @@ get_library.cache_clear = _clear_library_cache  # type: ignore[attr-defined]
 
 
 SPEC_FILE = Path(os.environ.get("IRFF_SPEC_FILE", Path(__file__).resolve().parents[2] / "logs" / "current_spec.json"))
-_SPEC_KEYS = ("pass_bands_um", "stop_bands_um", "min_pass_T", "max_stop_T", "sensor", "thicknesses_mm", "mode")
+_SPEC_KEYS = ("pass_bands_um", "stop_bands_um", "min_pass_T", "max_stop_T", "sensor", "light_source", "spectral_weighting",
+              "thicknesses_mm", "mode")
 
 
 def save_current_spec(spec: dict) -> dict:
@@ -125,7 +126,8 @@ def _with_gate(spec: FilterSpec) -> dict | None:
 
 def build_spec(pass_bands_um: list[list[float]] | None = None, stop_bands_um: list[list[float]] | None = None,
                min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
-               thicknesses_mm: list[float] | None = None, include_relative_proxy: bool = True) -> FilterSpec:
+               thicknesses_mm: list[float] | None = None, include_relative_proxy: bool = True,
+               light_source: str | None = None, spectral_weighting: bool = True) -> FilterSpec:
     """Flat arguments -> FilterSpec. Flat because small local models (and LM Studio's
     schema engine, which rejects $ref/$defs) handle nested objects poorly."""
     def _bands(bs):
@@ -139,6 +141,7 @@ def build_spec(pass_bands_um: list[list[float]] | None = None, stop_bands_um: li
         pass_bands=[PassBand(low_um=lo, high_um=hi, min_mean_T=min_pass_T) for lo, hi in _bands(pass_bands_um)],
         stop_bands=[StopBand(low_um=lo, high_um=hi, max_mean_T=max_stop_T) for lo, hi in _bands(stop_bands_um)],
         sensor=sensor or None, allow_relative_proxy=include_relative_proxy,
+        light_source=light_source or None, spectral_weighting=spectral_weighting is not False,
         **({"thicknesses_mm": thicknesses_mm} if thicknesses_mm else {}),
     )
 
@@ -190,7 +193,8 @@ def _data_basis(flags: list[str]) -> str:
 def _compact(r: CandidateResult) -> dict:
     """Trimmed result so tool output fits a small model's context."""
     d = r.model_dump(mode="json")
-    d["bands"] = [{k: b[k] for k in ("kind", "low_um", "high_um", "coverage", "mean_T", "min_T", "passed", "note")
+    d["bands"] = [{k: b[k] for k in ("kind", "low_um", "high_um", "coverage", "mean_T", "flat_mean_T", "weighting",
+                                     "min_T", "passed", "note")
                    if k in ("mean_T", "passed") or (b.get(k) not in ("", None) and not (k == "coverage" and b[k] >= 1))}
                   for b in d["bands"]]
     flags = d.pop("flags")
@@ -214,13 +218,17 @@ def stack_spec(fs: FilterSpec, top_k: int = 5) -> dict:
 
 
 def screen_single_polymers(pass_bands_um=None, stop_bands_um=None, min_pass_T=0.7, max_stop_T=0.01,
-                           sensor=None, thicknesses_mm=None, top_k=5) -> dict:
-    return screen_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm), top_k)
+                           sensor=None, thicknesses_mm=None, top_k=5, light_source=None,
+                           spectral_weighting=True) -> dict:
+    return screen_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm,
+                                  light_source=light_source, spectral_weighting=spectral_weighting), top_k)
 
 
 def evaluate_stacked_filters(pass_bands_um=None, stop_bands_um=None, min_pass_T=0.7, max_stop_T=0.01,
-                             sensor=None, thicknesses_mm=None, top_k=5) -> dict:
-    return stack_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm), top_k)
+                             sensor=None, thicknesses_mm=None, top_k=5, light_source=None,
+                             spectral_weighting=True) -> dict:
+    return stack_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm,
+                                 light_source=light_source, spectral_weighting=spectral_weighting), top_k)
 
 
 _ALIASES = {"pp": "polypropylene", "pe": "polyethylene", "hdpe": "polyethylene", "ldpe": "polyethylene",

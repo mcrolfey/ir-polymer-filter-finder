@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from . import tools
+from .engine.response import SOURCES
 from .engine.sensors import SENSORS
 
 SYSTEM_PROMPT = """You help choose polymer sheets as optical filters. You never compute optics yourself.
@@ -22,6 +23,7 @@ Rules:
 - Every transmittance, wavelength, thickness or score you state must appear in a tool result from this conversation.
 - If the user refers to "the spec", "my filter specs", "the form" or similar without giving bands, call
   get_current_filter_spec and use those values. Never ask the user to paste a spec before calling it.
+- If the user names the illumination (an 850/940 nm LED, sunlight, a halogen lamp, a hot object, body heat), pass light_source. With a sensor or light_source, mean_T is weighted by detector response x source (flat_mean_T is the plain average); say 'weighted' when quoting it.
 - Otherwise start with parse_filter_request. If it reports a sensor mismatch, say so first and propose compatible detectors or bands.
 - Only use the bands the user asked for. Never add stop or pass bands of your own.
 - Each candidate's best thickness is chosen from thicknesses_tested_mm; report it as such.
@@ -42,6 +44,8 @@ _SPEC_PROPS = {
     "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
     "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
     "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED, sunlight). Omit otherwise"},
     "thicknesses_mm": {"type": "array", "items": {"type": "number"}, "description": "Thicknesses to try. Omit unless the user limits thickness. Default 0.05-3 mm sweep"},
     "top_k": {"type": "integer"},
 }
@@ -302,6 +306,11 @@ def _describe_spec(spec: dict, sensor_names: dict[str, str]) -> str:
                  f"stop-band mean T must be <= {_pct(spec.get('max_stop_T'))}")
     sensor = spec.get("sensor")
     lines.append(f"- Detector: {sensor_names.get(sensor, sensor) if sensor else 'not specified'}")
+    src = spec.get("light_source")
+    lines.append(f"- Light source: {SOURCES[src].label if src in SOURCES else 'not specified'}")
+    if (sensor or src) and spec.get("spectral_weighting", True) is not False:
+        lines.append("- Band means are weighted by detector response (and the light source in pass bands), "
+                     "i.e. they are the fraction of usable signal the detector receives.")
     return "\n".join(lines)
 
 
@@ -317,7 +326,8 @@ def analyse_spec(spec: dict, question: str = "", max_steps: int = 4, log_dir: st
                  repair: bool = True, top_k: int = 5) -> dict:
     """Form spec -> deterministic screening + fact sheet -> LLM writes the explanation around a fixed table."""
     args = {k: spec.get(k) for k in ("pass_bands_um", "stop_bands_um", "min_pass_T", "max_stop_T", "sensor",
-                                     "thicknesses_mm")}
+                                     "thicknesses_mm", "light_source", "spectral_weighting")}
+    args["spectral_weighting"] = args["spectral_weighting"] is not False
     if not (args["pass_bands_um"] or args["stop_bands_um"]):
         raise ValueError("The spec needs at least one pass or stop band.")
     args["min_pass_T"] = 0.7 if args["min_pass_T"] is None else args["min_pass_T"]

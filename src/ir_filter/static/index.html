@@ -152,6 +152,12 @@ input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border
       <label for="sensor">Detector</label>
       <select id="sensor"><option value="">— not specified —</option></select>
 
+      <label for="lightSrc">Light source <span class="hint" style="display:inline">(lights the scene; weights pass bands)</span></label>
+      <select id="lightSrc"><option value="">— not specified —</option></select>
+      <label class="check" style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12.5px">
+        <input type="checkbox" id="weighting" checked style="width:auto">
+        Weight band averages by detector response × light source</label>
+
       <div class="row">
         <div><label for="tmin">Min thickness (mm)</label><input type="number" id="tmin" value="0.05" min="0.001" step="0.05"></div>
         <div><label for="tmax">Max thickness (mm)</label><input type="number" id="tmax" value="3" min="0.001" step="0.5"></div>
@@ -333,7 +339,8 @@ function formSpec() {  // null if the form is not valid yet
     return {
       pass_bands_um: readBands("pass"), stop_bands_um: readBands("stop"),
       min_pass_T: +$("#minPass").value / 100, max_stop_T: +$("#maxStop").value / 100,
-      sensor: $("#sensor").value || null, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
+      sensor: $("#sensor").value || null, light_source: $("#lightSrc").value || null,
+      spectral_weighting: $("#weighting").checked, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
     };
   } catch { return null; }
 }
@@ -356,7 +363,8 @@ async function runScreen() {
     body = {
       pass_bands_um: readBands("pass"), stop_bands_um: readBands("stop"),
       min_pass_T: +$("#minPass").value / 100, max_stop_T: +$("#maxStop").value / 100,
-      sensor: $("#sensor").value || null, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
+      sensor: $("#sensor").value || null, light_source: $("#lightSrc").value || null,
+      spectral_weighting: $("#weighting").checked, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
     };
     if (!body.pass_bands_um.length && !body.stop_bands_um.length) throw new Error("Add at least one pass or stop band.");
   } catch (e) { $("#specErr").textContent = e.message; return; }
@@ -396,11 +404,15 @@ function renderResults(r, body) {
   state.results = rows;
   $("#resTitle").textContent = `Results — ${body.mode === "stack" ? "two-sheet stacks" : "single sheets"} (${rows.length})`;
   if (!rows.length) { $("#results").innerHTML = '<div class="hint">No candidates.</div>'; return; }
-  const bandHdr = rows[0].bands.map((b) => `<th class="num">${b.kind === "pass" ? "Pass" : "Stop"} ${esc(fmtBand([b.low_um, b.high_um]))}<br><span style="font-weight:400">mean T</span></th>`).join("");
+  const bandHdr = rows[0].bands.map((b, j) => {
+    const w = rows.some((c) => c.bands[j].weighting);
+    return `<th class="num">${b.kind === "pass" ? "Pass" : "Stop"} ${esc(fmtBand([b.low_um, b.high_um]))}<br><span style="font-weight:400"${w ? ` title="Weighted by ${esc(rows.find((c) => c.bands[j].weighting).bands[j].weighting)}: the share of usable signal the detector receives"` : ""}>${w ? "weighted T ⓘ" : "mean T"}</span></th>`;
+  }).join("");
   const body_ = rows.map((c, i) => {
     const bands = c.bands.map((b) => {
       const v = b.mean_T == null ? "no data" : pct(b.mean_T, b.mean_T < 0.01 ? 2 : 1);
-      const note = b.note ? ` title="${esc(b.note)}"` : "";
+      const tip = [b.weighting && b.flat_mean_T != null ? `Weighted by ${b.weighting}. Flat average: ${pct(b.flat_mean_T, b.flat_mean_T < 0.01 ? 2 : 1)}` : "", b.note].filter(Boolean).join("\n");
+      const note = tip ? ` title="${esc(tip)}"` : "";
       return `<td class="num"${note}><span class="${b.passed ? "pass" : "fail"}">${b.passed ? "✓" : "✗"}</span> ${v}${b.note && b.note.startsWith("PARTIAL") ? " <span class='pill'>partial</span>" : ""}</td>`;
     }).join("");
     return `<tr class="res" data-i="${i}">
@@ -680,7 +692,8 @@ async function askSpec() {
     spec = {
       pass_bands_um: readBands("pass"), stop_bands_um: readBands("stop"),
       min_pass_T: +$("#minPass").value / 100, max_stop_T: +$("#maxStop").value / 100,
-      sensor: $("#sensor").value || null, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
+      sensor: $("#sensor").value || null, light_source: $("#lightSrc").value || null,
+      spectral_weighting: $("#weighting").checked, thicknesses_mm: thicknessSweep(), mode: state.mode, top_k: 10,
     };
     if (!spec.pass_bands_um.length && !spec.stop_bands_um.length) throw new Error("Add at least one pass or stop band first.");
   } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
@@ -711,6 +724,7 @@ function loadFromToolCalls(calls) {
   if (a.min_pass_T != null) $("#minPass").value = +(a.min_pass_T * 100).toFixed(2);
   if (a.max_stop_T != null) $("#maxStop").value = +(a.max_stop_T * 100).toFixed(3);
   $("#sensor").value = a.sensor || "";
+  $("#lightSrc").value = a.light_source || "";
   if (a.thicknesses_mm && a.thicknesses_mm.length) { $("#tmin").value = Math.min(...a.thicknesses_mm); $("#tmax").value = Math.max(...a.thicknesses_mm); }
   else { $("#tmin").value = 0.05; $("#tmax").value = 3; }
   const mode = last.tool === "evaluate_stacked_filters" ? "stack" : "single";
@@ -725,6 +739,7 @@ function loadFromToolCalls(calls) {
     const [meta, polys] = await Promise.all([api("/api/meta"), api("/api/polymers")]);
     state.sensors = meta.sensors; state.polymers = polys;
     $("#model").textContent = `LLM: ${meta.model}`;
+    for (const s of meta.light_sources || []) $("#lightSrc").insertAdjacentHTML("beforeend", `<option value="${esc(s.key)}">${esc(s.label)}</option>`);
     for (const s of meta.sensors) $("#sensor").insertAdjacentHTML("beforeend", `<option value="${esc(s.key)}">${esc(s.label)} (${s.low_um}–${s.high_um} µm)</option>`);
     fillPolymers();
     syncSpec();  // what the form shows is what the LLM sees

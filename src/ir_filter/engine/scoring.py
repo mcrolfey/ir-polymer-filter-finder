@@ -7,13 +7,15 @@ import numpy as np
 
 from .models import BandResult, CandidateResult, Confidence, FilterSpec, PassBand, Spectrum, StopBand
 from .optics import Transmission, sheet_transmission, stack
+from .response import band_weight
 
 MIN_COVERAGE = 0.95  # needed to pass
 MIN_PARTIAL = 0.5  # enough to report metrics (marked partial, never passes)
 _SAMPLES_PER_BAND = 200
 
 
-def band_metrics(tr: Transmission, band: PassBand | StopBand) -> BandResult:
+def band_metrics(tr: Transmission, band: PassBand | StopBand, sensor: str | None = None,
+                 source: str | None = None) -> BandResult:
     kind = "pass" if isinstance(band, PassBand) else "stop"
     lo, hi = band.low_um, band.high_um
     d_lo, d_hi = float(tr.wavelength_um[0]), float(tr.wavelength_um[-1])
@@ -35,7 +37,13 @@ def band_metrics(tr: Transmission, band: PassBand | StopBand) -> BandResult:
                               mean_T=None, min_T=None, max_T=None,
                               saturated_fraction=round(float(sat.mean()), 3), passed=False, note=note)
         T = np.where(unknown, 1.0, T)  # pessimistic for a stop band
-    mean_T, min_T, max_T = float(T.mean()), float(T.min()), float(T.max())
+    flat_mean = float(T.mean())
+    w, weighting = band_weight(grid, kind, sensor, source)
+    mean_T = float((T * w).sum() / w.sum()) if w is not None else flat_mean
+    if w is None and weighting:
+        note = (note + " " + weighting).strip()
+        weighting = ""
+    min_T, max_T = float(T.min()), float(T.max())
     if kind == "pass":
         passed = mean_T >= band.min_mean_T and min_T >= band.min_floor_T
     else:
@@ -45,7 +53,8 @@ def band_metrics(tr: Transmission, band: PassBand | StopBand) -> BandResult:
         note = (f"PARTIAL: data covers only {coverage:.0%} of band ({max(lo, d_lo):.2f}-{min(hi, d_hi):.2f} um); "
                 f"metrics are for that part; rest unknown. " + note).strip()
     return BandResult(kind=kind, low_um=lo, high_um=hi, coverage=round(coverage, 3),
-                      mean_T=round(mean_T, 4), min_T=round(min_T, 4), max_T=round(max_T, 4),
+                      mean_T=round(mean_T, 4), flat_mean_T=round(flat_mean, 4) if weighting else None,
+                      weighting=weighting, min_T=round(min_T, 4), max_T=round(max_T, 4),
                       saturated_fraction=round(float(sat.mean()), 3), passed=passed, note=note)
 
 
@@ -66,7 +75,8 @@ def _score(bands: list[BandResult], spec: FilterSpec, conf: Confidence) -> float
 
 
 def _evaluate(tr: Transmission, spec: FilterSpec, specs: list[Spectrum], thicknesses: list[float]) -> CandidateResult:
-    bands = [band_metrics(tr, b) for b in [*spec.pass_bands, *spec.stop_bands]]
+    sensor, source = (spec.sensor, spec.light_source) if spec.spectral_weighting else (None, None)
+    bands = [band_metrics(tr, b, sensor, source) for b in [*spec.pass_bands, *spec.stop_bands]]
     flags = sorted({f for s in specs for f in s.flags})
     return CandidateResult(
         ids=[s.polymer_id for s in specs], names=[s.name for s in specs], thicknesses_mm=thicknesses,

@@ -90,6 +90,9 @@ class FilterSpec(BaseModel):
     stop_bands: list[StopBand] = Field(default_factory=list)
     sensor: str | None = Field(None, description="Key from the sensor table, e.g. 'silicon_no_ir_cut'")
     thicknesses_mm: list[float] = Field(default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0])
+    light_source: str | None = Field(None, description="Key from the light-source table, e.g. 'led_850'")
+    spectral_weighting: bool = Field(True, description="Weight band means by detector response (and the "
+                                     "light source for pass bands); off = flat average")
     include_fresnel: bool = True
     allow_relative_proxy: bool = Field(True, description="Include ATR/uncalibrated spectra (ranked lower)")
 
@@ -99,6 +102,9 @@ class FilterSpec(BaseModel):
             raise ValueError("Specify at least one pass or stop band")
         if any(t <= 0 for t in self.thicknesses_mm):
             raise ValueError("Thicknesses must be > 0 mm")
+        from .response import SOURCES
+        if self.light_source and self.light_source not in SOURCES:
+            raise ValueError(f"Unknown light source {self.light_source!r}; choose from {sorted(SOURCES)}")
         return self
 
 
@@ -107,7 +113,10 @@ class BandResult(BaseModel):
     low_um: float
     high_um: float
     coverage: float = Field(description="Fraction of the band covered by measured data")
-    mean_T: float | None
+    mean_T: float | None = Field(description="Band mean used for pass/fail; detector/source weighted "
+                                             "when `weighting` is set")
+    flat_mean_T: float | None = Field(None, description="Plain unweighted average, for comparison")
+    weighting: str = ""
     min_T: float | None
     max_T: float | None
     saturated_fraction: float = 0.0

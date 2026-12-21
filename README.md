@@ -105,7 +105,9 @@ Fill in the spec yourself:
 | **Stop bands** | Ranges that must be blocked |
 | **Min mean T in pass (%)** | How much light the pass bands must transmit on average (default 70 %) |
 | **Max mean T in stop (%)** | How much light the stop bands may leak on average (default 1 %) |
-| **Detector** | Optional. Warns you if a band is outside what the camera can see |
+| **Detector** | Optional. Warns you if a band is outside what the camera can see, and weights band averages by its sensitivity |
+| **Light source** | Optional. What lights the scene (sunlight, halogen, 850/940 nm LED, 1550 nm SLED, hot object, body heat); weights pass bands |
+| **Weight band averages** | On by default. Untick for a plain flat average over each band |
 | **Min / max thickness** | The range of sheet thicknesses to try (default 0.05–3 mm) |
 | **Single sheets / Two-sheet stacks** | Search single sheets, or every pair of materials |
 
@@ -302,6 +304,36 @@ treated as calibrated.
 | `lwir_microbolometer` | Microbolometer LWIR (thermal camera) | 7.5–14 µm |
 | `thz` | Terahertz detector (Golay cell / bolometer) | 30–3000 µm (0.1–10 THz) |
 
+### Detector and light-source weighting
+A flat band average treats every wavelength equally; a real camera doesn't. A silicon sensor sees 850 nm
+at about 60 % of its peak and 1000 nm at about 12 %, and an 850 nm LED puts almost all its light within
+±40 nm. When a detector or light source is chosen, each band's mean transmittance is weighted by
+**detector response × source spectrum**, so the number is *the share of usable signal the detector
+receives*, not a plain average.
+
+- **Pass bands** are weighted by detector × light source. **Stop bands** use the detector only, because
+  what has to be blocked is usually ambient light, not your source.
+- Photon detectors (silicon, InGaAs, InSb) count photons, so the source is weighted as photon flux;
+  thermal detectors (microbolometer, Golay) respond to power.
+- If the detector has no response anywhere in a band, that band falls back to a flat average and says so.
+- The results table header reads **weighted T ⓘ**; hover a value to see the flat average next to it.
+- Example: pass 700–1050 nm on a silicon camera with a 940 nm LED. PTB7 at 3 mm averages 50 % flat but
+  delivers 83 % of the LED signal, because it absorbs at 700–800 nm where the LED is dark. PET drops from
+  81 % to 70 % for the opposite reason.
+
+The detector curves are **typical shapes for each detector class**, not a specific part's datasheet
+(`engine/response.py`). Sunlight is a 5800 K blackbody without atmospheric absorption lines, and LEDs are
+Gaussian. Untick *Weight band averages* (or pass `spectral_weighting: false`) for flat averages.
+
+| Light source key | Source |
+|---|---|
+| `sun` | Sunlight (5800 K blackbody) |
+| `halogen` | Halogen / incandescent lamp (3000 K) |
+| `led_850` / `led_940` | 850 / 940 nm IR LED |
+| `sled_1550` | 1550 nm SLED / LED |
+| `hot_773k` | Hot object, 500 °C |
+| `body_310k` | Human body / room-temperature scene |
+
 ---
 
 ## How the physics works
@@ -320,6 +352,8 @@ All of this lives in `src/ir_filter/engine/` and involves no LLM.
   but also passes less. Two grades of the same polymer are not stacked, because a thicker single sheet does
   the same job.
 - **Spectra keep their native wavelength axis.** Bands are resampled only when needed.
+- **Spectral weighting.** Band means are weighted by detector response × light source when either is
+  set (see [Supported detectors](#supported-detectors)).
 
 ---
 
