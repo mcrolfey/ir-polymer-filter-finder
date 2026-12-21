@@ -2,7 +2,7 @@
 
 **Find plastic sheets that work as optical filters.** Tell it which wavelengths should get through (pass
 bands) and which should be blocked (stop bands), and it screens a library of measured polymer spectra to
-find the best single sheet or two-sheet stack, and the thickness to use.
+find the best single sheet, two- or three-sheet stack, and the thickness to use.
 
 It is built for cheap, quick filters for cameras and sensors: for example a piece of acrylic in front of a
 thermal camera, or an amber film that blocks visible light but passes near-infrared to a modified webcam.
@@ -109,7 +109,7 @@ Fill in the spec yourself:
 | **Light source** | Optional. What lights the scene (sunlight, halogen, 850/940 nm LED, 1550 nm SLED, hot object, body heat); weights pass bands |
 | **Weight band averages** | On by default. Untick for a plain flat average over each band |
 | **Min / max thickness** | The range of sheet thicknesses to try (default 0.05–3 mm) |
-| **Single sheets / Two-sheet stacks** | Search single sheets, or every pair of materials |
+| **Single sheets / Two-sheet / Three-sheet stacks** | Search single sheets, every pair, or every triple of materials (triples are slower; use them when two sheets cannot block enough) |
 
 Then choose one of the following:
 - **Run screening** shows the ranked results and transmission curves instantly.
@@ -122,13 +122,16 @@ Then choose one of the following:
   question, and caveats. This keeps a small 9B model accurate.
 
 ### 3. Results and transmission chart
-The results table ranks candidates. Click a row to plot it. The chart shows up to 3 curves on a log
-wavelength axis, with your pass and stop bands shaded and the detector range marked. Hover the chart to read
-values. **A gap in a curve means "no data", never zero transmission.**
+The results table ranks candidates. Every band cell shows how far it is from the requirement (*short by …* /
+*leaks + …*), and each failing candidate gets a **"to use it"** line: the loosest thresholds that would make
+it pass. Click a row to plot it. The chart shows up to 3 curves on a log wavelength axis, with your pass and
+stop bands shaded and the detector range marked. Hover the chart to read values. **A gap in a curve means
+"no data", never zero transmission.** **Export CSV** downloads the table; **SVG ↓** downloads the chart.
 
 ### 4. Material browser
 Pick any material, set a thickness and press **Add to chart** to see its full transmission curve. The
-dropdown separates **My measurements**, **Calibrated** materials and **Ranking only** ones (see below).
+dropdown separates **My measurements**, **Calibrated** materials and **Ranking only** ones (see below);
+the filter box above it narrows the list by name, family or ID.
 
 ### 5. Add my spectrum
 Upload your own measurement of a sheet, and it joins the library straight away: every screening, stack
@@ -155,10 +158,12 @@ never touches them). The ID is `USER-` plus the name, e.g. `USER-ACRYLIC-SHEET-F
 |---|---|
 | **Mean T** | Average fraction of light transmitted across a band (0–100 %) |
 | **Meets spec / passed** | Every pass band is at or above your minimum *and* every stop band is at or below your maximum |
-| **Best thickness** | The thickness, from those tested, that scores best. Ties go to the thicker, stiffer sheet |
+| **Best thickness** | The best thickness: searched over the range you allow, then refined locally between grid points. Ties go to the thicker, stiffer sheet |
 | **Score** | 0–1 ranking value that balances all bands. Used to order candidates |
 | **PARTIAL** | The material's data covers only part of a band (50–95 %). It can be ranked, but never passes |
 | **No data** | The data covers less than half the band, so it is not judged |
+| **short by / leaks +** | How far a failing band is from the requirement (pass T 60 % with min 70 % → *short by 10 %*) |
+| **to use it** | The loosest thresholds this candidate would satisfy: e.g. *accept pass ≥ 60 %, accept stop ≤ 3 %* |
 
 **Confidence levels.** Every result says how far it can be trusted:
 
@@ -197,7 +202,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `parse_filter_request` | Turns plain English into bands, detector and open questions |
 | `check_sensor` | Checks whether the bands are inside a detector's range |
 | `screen_single_polymers` | Ranks single sheets and picks the best thickness |
-| `evaluate_stacked_filters` | Ranks two-sheet stacks |
+| `evaluate_stacked_filters` | Ranks two- or three-sheet stacks |
 | `find_polymers` | Looks up materials by name (for example "polypropylene") |
 | `inspect_polymer_spectrum` | Lists the absorption features of one material |
 
@@ -348,9 +353,11 @@ All of this lives in `src/ir_filter/engine/` and involves no LLM.
   n ≈ 1.5). This is removed before thickness scaling and added back afterwards.
 - **Saturation.** In a measured spectrum, absorbance of 2.5 or more counts as "too dark to measure". It is
   a safe bound for thicker sheets and "unknown" for thinner ones. This does not apply to n,k data.
-- **Stacks.** The transmittances of the two sheets are multiplied. A stack blocks better than either sheet,
-  but also passes less. Two grades of the same polymer are not stacked, because a thicker single sheet does
-  the same job.
+- **Stacks.** The transmittances of the stacked sheets are multiplied. A stack blocks better than either
+  sheet, but also passes less. Two grades of the same polymer are not stacked, because a thicker single sheet
+  does the same job. Three-sheet stacks search every triple (the thickness grid is capped to keep it fast).
+- **Thickness refinement.** After the sweep over your thickness range, the best thickness is refined locally
+  between grid neighbours — the true optimum usually sits between two swept points, not on one.
 - **Spectra keep their native wavelength axis.** Bands are resampled only when needed.
 - **Spectral weighting.** Band means are weighted by detector response × light source when either is
   set (see [Supported detectors](#supported-detectors)).
@@ -370,6 +377,8 @@ All of this lives in `src/ir_filter/engine/` and involves no LLM.
   UV resistance.
 - **Logging.** Every LLM run is logged to `logs/agent.jsonl`, so you can compare answers with bench
   measurements later.
+- **Tested without an LLM.** The fact sheet, comparison table, verdict, number check and the tool loop are
+  pinned by regression tests (`tests/test_agent.py`), so they cannot silently break.
 
 ---
 
@@ -380,7 +389,7 @@ at http://127.0.0.1:8000/docs.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/screen` | Screen a spec (`mode`: `single` or `stack`) |
+| `POST` | `/api/screen` | Screen a spec (`mode`: `single`, `stack` or `stack3`; `layers` 2–3 for stack modes) |
 | `POST` | `/api/ask_spec` | Screen a spec and get the LLM's report |
 | `POST` | `/chat` | Plain-English question to the LLM agent |
 | `GET` | `/api/polymers` | List library materials |
@@ -444,5 +453,6 @@ logs/            agent runs and the shared spec (not in git)
 - **Temperature and ageing are not modelled.**
 - **Always measure a sample on a spectrometer before relying on a filter.**
 
-Not done yet: compressed JCAMP (SQZ/DIF) and Thermo `.spa` files, a haze model, and a regression test set
-for the LLM's answers.
+Not done yet: compressed JCAMP (SQZ/DIF) and Thermo `.spa` files, and a haze model. The deterministic layer
+of the LLM front end is regression-tested (`tests/test_agent.py`); a benchmark set for the LLM's *free-text
+answers* still needs real runs against the logged `agent.jsonl`.
