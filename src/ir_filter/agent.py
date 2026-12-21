@@ -31,7 +31,8 @@ Rules:
 - Never invent a polymer_id. Use ids exactly as returned by a tool; to look a material up by name, call find_polymers.
 - confidence 'relative_proxy' = ranking only (unknown thickness): never present its T values as real transmittance.
 - A band note starting with PARTIAL means data only covers part of the band: say so.
-- If no single polymer passes, call evaluate_stacked_filters.
+- If no single polymer passes, call evaluate_stacked_filters. If even two sheets cannot block
+  enough, try it again with layers=3.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -48,6 +49,10 @@ _SPEC_PROPS = {
                      "description": "What lights the scene, if the user says (e.g. 850 nm LED, sunlight). Omit otherwise"},
     "thicknesses_mm": {"type": "array", "items": {"type": "number"}, "description": "Thicknesses to try. Omit unless the user limits thickness. Default 0.05-3 mm sweep"},
     "top_k": {"type": "integer"},
+}
+_STACK_PROPS = _SPEC_PROPS | {
+    "layers": {"type": "integer", "enum": [2, 3],
+               "description": "Sheets in the stack. Default 2. Use 3 when two sheets cannot block enough"},
 }
 
 
@@ -66,8 +71,8 @@ TOOL_SCHEMAS = [
         ["sensor", "bands_um"]),
     _fn("screen_single_polymers", "Rank single polymer sheets against the spec.",
         _SPEC_PROPS, ["pass_bands_um"]),
-    _fn("evaluate_stacked_filters", "Rank two-sheet stacks against the spec.",
-        _SPEC_PROPS, ["pass_bands_um"]),
+    _fn("evaluate_stacked_filters", "Rank two- or three-sheet stacks against the spec.",
+        _STACK_PROPS, ["pass_bands_um"]),
     _fn("find_polymers", "Find library materials by name, e.g. 'polypropylene', 'PMMA', 'kapton'. Returns exact polymer_ids.",
         {"query": {"type": "string"}}, ["query"]),
     _fn("inspect_polymer_spectrum", "Details and absorption features for one polymer.",
@@ -292,7 +297,7 @@ def build_fact_sheet(spec: dict, sensor_check: dict | None, single: dict, stacks
     if best_stop:
         out.append(f"- strongest stop-band blocking: {best_stop[0]} ({_pct(best_stop[1])})")
     out.append(f"- thicknesses the engine tried (mm): {single.get('thicknesses_tested_mm')}; each option above is "
-               "already at its best tested thickness")
+                "at its best thickness (searched over that range, then refined locally)")
     out.append(f"- anything meets the spec: {'YES' if single.get('any_passed') or stacks.get('any_passed') else 'NO'}")
     return "\n".join(out), "\n".join(rows), verdict
 
@@ -332,12 +337,13 @@ def analyse_spec(spec: dict, question: str = "", max_steps: int = 4, log_dir: st
         raise ValueError("The spec needs at least one pass or stop band.")
     args["min_pass_T"] = 0.7 if args["min_pass_T"] is None else args["min_pass_T"]
     args["max_stop_T"] = 0.01 if args["max_stop_T"] is None else args["max_stop_T"]
+    layers = int(spec.get("layers") or (3 if spec.get("mode") == "stack3" else 2))
     sensor_check = None
     if args["sensor"]:
         bands = (args["pass_bands_um"] or []) + (args["stop_bands_um"] or [])
         sensor_check = tools.check_sensor(args["sensor"], bands)
     single = tools.screen_single_polymers(**args, top_k=top_k)
-    stacks = tools.evaluate_stacked_filters(**args, top_k=top_k)
+    stacks = tools.evaluate_stacked_filters(**args, top_k=top_k, layers=layers)
     facts, table, verdict = build_fact_sheet(args, sensor_check, single, stacks)
 
     user = _describe_spec(args, {k: f"{v.label} ({v.low_um}-{v.high_um} um)" for k, v in SENSORS.items()})

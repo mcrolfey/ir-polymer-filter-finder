@@ -17,7 +17,7 @@ import numpy as np
 from .engine import sensors as sensor_mod
 from .engine.models import CandidateResult, FilterSpec, PassBand, StopBand
 from .engine.optics import sheet_transmission
-from .engine.scoring import screen_single, screen_stacks
+from .engine.scoring import screen_single, screen_stacks, thickness_grid
 from .engine.units import find_bands
 from .ingest.synthetic import demo_library
 from .store import Library
@@ -68,7 +68,7 @@ get_library.cache_clear = _clear_library_cache  # type: ignore[attr-defined]
 
 SPEC_FILE = Path(os.environ.get("IRFF_SPEC_FILE", Path(__file__).resolve().parents[2] / "logs" / "current_spec.json"))
 _SPEC_KEYS = ("pass_bands_um", "stop_bands_um", "min_pass_T", "max_stop_T", "sensor", "light_source", "spectral_weighting",
-              "thicknesses_mm", "mode")
+              "thicknesses_mm", "mode", "layers")
 
 
 def save_current_spec(spec: dict) -> dict:
@@ -210,9 +210,10 @@ def screen_spec(fs: FilterSpec, top_k: int = 5) -> dict:
             "any_passed": any(r.passed_all for r in res)}
 
 
-def stack_spec(fs: FilterSpec, top_k: int = 5) -> dict:
-    res = screen_stacks(get_library().all(), fs, top_k=top_k)
-    return {"thicknesses_tested_mm": fs.thicknesses_mm, "sensor_check": _with_gate(fs),
+def stack_spec(fs: FilterSpec, top_k: int = 5, layers: int = 2) -> dict:
+    res = screen_stacks(get_library().all(), fs, top_k=top_k, layers=layers)
+    return {"thicknesses_tested_mm": thickness_grid(fs, layers), "layers": layers,
+            "sensor_check": _with_gate(fs),
             "stacks": [_compact(r) for r in res],
             "any_passed": any(r.passed_all for r in res)}
 
@@ -226,9 +227,10 @@ def screen_single_polymers(pass_bands_um=None, stop_bands_um=None, min_pass_T=0.
 
 def evaluate_stacked_filters(pass_bands_um=None, stop_bands_um=None, min_pass_T=0.7, max_stop_T=0.01,
                              sensor=None, thicknesses_mm=None, top_k=5, light_source=None,
-                             spectral_weighting=True) -> dict:
+                             spectral_weighting=True, layers=2) -> dict:
     return stack_spec(build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm,
-                                 light_source=light_source, spectral_weighting=spectral_weighting), top_k)
+                                 light_source=light_source, spectral_weighting=spectral_weighting),
+                      top_k, layers)
 
 
 _ALIASES = {"pp": "polypropylene", "pe": "polyethylene", "hdpe": "polyethylene", "ldpe": "polyethylene",

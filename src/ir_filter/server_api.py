@@ -36,7 +36,8 @@ class ScreenIn(BaseModel):
     light_source: str | None = None
     spectral_weighting: bool = True
     thicknesses_mm: list[float] | None = None
-    mode: str = Field("single", pattern="^(single|stack)$")
+    mode: str = Field("single", pattern="^(single|stack|stack3)$")
+    layers: int = Field(2, ge=2, le=3, description="Sheet count for stack modes")
     top_k: int = 10
 
 
@@ -87,9 +88,11 @@ def polymers():
 
 @app.post("/api/screen")
 def screen(body: ScreenIn):
-    fn = tools.screen_single_polymers if body.mode == "single" else tools.evaluate_stacked_filters
-    return _guard(fn, body.pass_bands_um, body.stop_bands_um, body.min_pass_T, body.max_stop_T,
-                  body.sensor, body.thicknesses_mm, body.top_k, body.light_source, body.spectral_weighting)
+    args = (body.pass_bands_um, body.stop_bands_um, body.min_pass_T, body.max_stop_T, body.sensor,
+            body.thicknesses_mm, body.top_k, body.light_source, body.spectral_weighting)
+    if body.mode == "single":
+        return _guard(tools.screen_single_polymers, *args)
+    return _guard(tools.evaluate_stacked_filters, *args, 3 if body.mode == "stack3" else body.layers)
 
 
 @app.put("/api/spec")

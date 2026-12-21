@@ -40,17 +40,21 @@ def check_sensor(sensor: str, bands_um: list[list[float]]) -> dict:
 @mcp.tool()
 def screen_single_polymers(pass_bands_um: list[list[float]], stop_bands_um: list[list[float]] | None = None,
         min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
-        thicknesses_mm: list[float] | None = None, top_k: int = 5, light_source: str | None = None) -> dict:
-    """Rank single polymer sheets (best thickness each) against pass/stop bands. Bands are [[low_um, high_um], ...] in microns; T values are 0-1. light_source (optional): sun, halogen, led_850, led_940, sled_1550, hot_773k, body_310k. With a sensor/light_source, band means are weighted by detector response x source."""
-    return tools.screen_single_polymers(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm, top_k, light_source)
+        thicknesses_mm: list[float] | None = None, top_k: int = 5, light_source: str | None = None,
+        spectral_weighting: bool = True) -> dict:
+    """Rank single polymer sheets (best thickness each) against pass/stop bands. Bands are [[low_um, high_um], ...] in microns; T values are 0-1. light_source (optional): sun, halogen, led_850, led_940, sled_1550, hot_773k, body_310k. With a sensor/light_source, band means are weighted by detector response x source (spectral_weighting=False for flat averages)."""
+    return tools.screen_single_polymers(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                                        thicknesses_mm, top_k, light_source, spectral_weighting)
 
 
 @mcp.tool()
 def evaluate_stacked_filters(pass_bands_um: list[list[float]], stop_bands_um: list[list[float]] | None = None,
         min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
-        thicknesses_mm: list[float] | None = None, top_k: int = 5, light_source: str | None = None) -> dict:
-    """Rank two-sheet stacks when no single polymer meets the spec. Bands are [[low_um, high_um], ...] in microns; T values are 0-1. light_source as for screen_single_polymers."""
-    return tools.evaluate_stacked_filters(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm, top_k, light_source)
+        thicknesses_mm: list[float] | None = None, top_k: int = 5, light_source: str | None = None,
+        spectral_weighting: bool = True, layers: int = 2) -> dict:
+    """Rank two- or three-sheet stacks when no single polymer meets the spec. Bands are [[low_um, high_um], ...] in microns; T values are 0-1. light_source as for screen_single_polymers. layers=3 searches triples (slower; use when two sheets cannot block enough)."""
+    return tools.evaluate_stacked_filters(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                                          thicknesses_mm, top_k, light_source, spectral_weighting, layers)
 
 
 @mcp.tool()
