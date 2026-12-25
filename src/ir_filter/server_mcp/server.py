@@ -12,7 +12,8 @@ from .. import tools
 INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals/glasses and bulk semiconductors. All numbers must come from these tools.
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
-thickness -> absorption_scan to map where that material transmits vs absorbs -> inspect_polymer_spectrum for details.
+thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> absorption_scan to map where that material
+transmits vs absorbs -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
@@ -106,6 +107,20 @@ def absorption_scan(polymer_id: str, thickness_mm: float = 1.0, t_threshold: flo
     mean T, plus the reflection floor (1-R)^2 -- the ceiling any sheet of it reaches. Answers "where can I use
     this material as a window" and "what does it absorb". Give an exact id from find_polymers."""
     return tools.absorption_scan(polymer_id, thickness_mm, t_threshold, n_features)
+
+
+@mcp.tool()
+def stack_explain(polymer_ids: list[str], thicknesses_mm: list[float],
+        pass_bands_um: list[list[float]] | None = None, stop_bands_um: list[list[float]] | None = None,
+        min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+        light_source: str | None = None, spectral_weighting: bool = True) -> dict:
+    """Explain a SPECIFIC stack layer by layer. Returns each layer's single-sheet per-band mean T, its reflection
+    floor (1-R)^2 and headroom below it, the stack result (per-band mean T, score, pass/fail) and the bottleneck
+    per band -- the layer whose deficit against that band's requirement is largest, i.e. the layer dragging the
+    stack down. Give exact ids (from find_polymers or a screening result), one thickness per layer in the same
+    order, and at least one band (pass or stop). Answers "why does THIS stack pass or fail"."""
+    return tools.stack_explain(polymer_ids, thicknesses_mm, pass_bands_um, stop_bands_um, min_pass_T,
+                               max_stop_T, sensor, light_source, spectral_weighting)
 
 
 def main() -> None:

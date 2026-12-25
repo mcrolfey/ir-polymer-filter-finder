@@ -73,7 +73,8 @@ def test_bulk_semiconductor_flag_has_help_text():
 def test_tools_are_json_serialisable():
     spec = dict(pass_bands_um=[[0.85, 1.0]], stop_bands_um=[[0.68, 0.45]], sensor="silicon_no_ir_cut")
     for out in (tools.screen_single_polymers(**spec), tools.evaluate_stacked_filters(**spec, top_k=3),
-                tools.inspect_polymer_spectrum("SYN-LP1")):
+                tools.inspect_polymer_spectrum("SYN-LP1"),
+                tools.stack_explain(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -252,3 +253,40 @@ def test_absorption_scan_proxy_has_no_floor():
 def test_absorption_scan_error_paths():
     out = tools.absorption_scan("NOT-A-MATERIAL")
     assert "error" in out and "did_you_mean" in out
+
+
+def test_stack_explain_reports_per_layer_and_bottleneck():
+    out = tools.stack_explain(["SYN-CLR", "SYN-LWIR"], [1.0, 1.0],
+                              pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]])
+    assert "error" not in out
+    assert [l["polymer_id"] for l in out["stack"]["layers"]] == ["SYN-CLR", "SYN-LWIR"]
+    assert out["stack"]["passed_all"]
+    # stack pass-band mean = product of the two floors (0.9216^2), not one floor
+    pass_res = next(b for b in out["stack"]["band_results"] if b["kind"] == "pass")
+    assert pass_res["mean_T"] == pytest.approx(0.9216 ** 2, abs=1e-3)
+    for pl in out["per_layer"]:
+        assert pl["reflection_floor"] == pytest.approx(0.9216, abs=1e-3)
+        headroom = next(b for b in pl["bands"] if b["kind"] == "pass")
+        assert headroom["headroom_below_floor"] == pytest.approx(0.9216 - headroom["mean_T"], abs=1e-3)
+    # SYN-LWIR blocks 3.4-3.5, so the bottleneck of that stop band is the clear layer SYN-CLR
+    stop_bn = next(b for b in out["bottlenecks"] if b["band"].startswith("stop"))
+    assert stop_bn["polymer_id"] == "SYN-CLR"
+    assert stop_bn["deficit"] == pytest.approx(0.9216 - 0.01, abs=1e-3)
+
+
+def test_stack_explain_proxy_stack_has_no_floor():
+    out = tools.stack_explain(["SYN-CLR", "SYN-ATR"], [1.0, 1.0],
+                              pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]])
+    assert out["stack"]["confidence"] == "relative_proxy"
+    assert out["stack"]["passed_all"] is False  # proxy stack cannot certify
+    syn_atr = next(pl for pl in out["per_layer"] if pl["polymer_id"] == "SYN-ATR")
+    assert syn_atr["reflection_floor"] is None
+
+
+def test_stack_explain_error_paths():
+    assert "error" in tools.stack_explain(["NOT-A-MATERIAL"], [1.0], pass_bands_um=[[0.8, 1.1]])
+    assert "did_you_mean" in tools.stack_explain(["NOT-A-MATERIAL"], [1.0], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.stack_explain(["SYN-CLR", "SYN-LWIR"], [1.0])  # length mismatch
+    assert "error" in tools.stack_explain([], [])  # empty
+    assert "error" in tools.stack_explain(["SYN-CLR"], [1.0])  # no bands
+    assert "error" in tools.stack_explain(["SYN-CLR"], [0.0], pass_bands_um=[[0.8, 1.1]])

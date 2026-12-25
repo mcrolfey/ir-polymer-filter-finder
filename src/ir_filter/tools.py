@@ -16,8 +16,8 @@ import numpy as np
 
 from .engine import sensors as sensor_mod
 from .engine.models import CandidateResult, Confidence, FilterSpec, PassBand, StopBand
-from .engine.optics import fresnel_R, sheet_transmission
-from .engine.scoring import _evaluate, screen_single, screen_stacks, thickness_grid
+from .engine.optics import fresnel_R, sheet_transmission, stack
+from .engine.scoring import _evaluate, band_metrics, screen_single, screen_stacks, thickness_grid
 from .engine.units import find_bands
 from .ingest.synthetic import demo_library
 from .store import Library
@@ -487,6 +487,90 @@ def absorption_scan(polymer_id: str, thickness_mm: float = 1.0,
                             "longest usable range. Ranking-only proxies have no real floor.")}
 
 
+def stack_explain(polymer_ids: list[str], thicknesses_mm: list[float],
+                  pass_bands_um: list[list[float]] | None = None,
+                  stop_bands_um: list[list[float]] | None = None,
+                  min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                  sensor: str | None = None, light_source: str | None = None,
+                  spectral_weighting: bool = True) -> dict:
+    """Explain a specific stack layer by layer: what each layer contributes and which is the bottleneck.
+
+    evaluate_stacked_filters searches for the best stack; compare_materials explains why a material
+    wins at one thickness. This answers "why does THIS stack pass or fail": for every layer, the
+    single-sheet per-band mean T, its reflection floor (1-R)^2 and the headroom below it; the stack
+    result (per-band mean T, score, pass/fail); and the bottleneck per band -- the layer whose
+    deficit against that band's requirement (min_pass_T - mean_T for a pass band, mean_T - max_stop_T
+    for a stop band) is largest, i.e. the layer dragging the stack down.
+    """
+    lib = get_library()
+    if not polymer_ids or len(polymer_ids) != len(thicknesses_mm):
+        return {"error": "polymer_ids and thicknesses_mm must be the same non-empty length",
+                "polymer_ids": len(polymer_ids), "thicknesses_mm": len(thicknesses_mm)}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                          thicknesses_mm, light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+    try:
+        trs = [sheet_transmission(s, float(d)) for s, d in zip(specs, thicknesses_mm)]
+        tr_stack = stack(trs) if len(trs) > 1 else trs[0]
+    except ValueError as e:
+        return {"error": str(e),
+                "layers": [{"polymer_id": s.polymer_id, "thickness_mm": d}
+                           for s, d in zip(specs, thicknesses_mm)]}
+    sensor_name, source = (spec.sensor, spec.light_source) if spec.spectral_weighting else (None, None)
+    bands = [*spec.pass_bands, *spec.stop_bands]
+    per_layer = []
+    for s, d, tr in zip(specs, thicknesses_mm, trs):
+        floor = round((1.0 - fresnel_R(s.refractive_index)) ** 2, 4) if s.calibrated else None
+        layer_bands = []
+        for b in bands:
+            br = band_metrics(tr, b, sensor_name, source)
+            row = {"kind": "pass" if isinstance(b, PassBand) else "stop", "low_um": b.low_um, "high_um": b.high_um,
+                   "coverage": br.coverage, "mean_T": br.mean_T, "passed": br.passed}
+            if br.mean_T is not None and floor is not None:
+                row["headroom_below_floor"] = round(floor - br.mean_T, 4)
+            layer_bands.append(row)
+        per_layer.append({"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                          "thickness_mm": d, "reflection_floor": floor,
+                          "confidence": tr.confidence.value, "bands": layer_bands})
+    cand = _evaluate(tr_stack, spec, specs, [float(d) for d in thicknesses_mm])
+    stack_bands = [{"kind": b.kind, "low_um": b.low_um, "high_um": b.high_um, "coverage": b.coverage,
+                    "mean_T": b.mean_T, "min_T": b.min_T, "passed": b.passed, "note": b.note}
+                   for b in cand.bands]
+    bottlenecks = []
+    for i, b in enumerate(bands):
+        scored = [(pl["polymer_id"], pl["bands"][i]["mean_T"]) for pl in per_layer
+                  if pl["bands"][i]["mean_T"] is not None]
+        if not scored:
+            continue
+        deficit = (lambda mt: min_pass_T - mt) if isinstance(b, PassBand) else (lambda mt: mt - max_stop_T)
+        pid, mt = max(scored, key=lambda r: deficit(r[1]))
+        bottlenecks.append({"band": f"{'pass' if isinstance(b, PassBand) else 'stop'} "
+                            f"{b.low_um}-{b.high_um} um", "polymer_id": pid,
+                            "mean_T": mt, "deficit": round(deficit(mt), 4)})
+    return {"stack": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                                  "thickness_mm": d} for s, d in zip(specs, thicknesses_mm)],
+                      "band_results": stack_bands, "score": cand.score,
+                      "passed_all": cand.passed_all, "confidence": cand.confidence.value},
+            "per_layer": per_layer, "bottlenecks": bottlenecks,
+            "how_to_read": ("stack.band_results is the evaluated stack: per-band mean T, pass/fail and score. "
+                            "per_layer reports each layer's own single-sheet mean T per band, its reflection "
+                            "floor (1-R)^2 and headroom_below_floor (floor - mean_T: what absorption removes at "
+                            "that thickness). bottleneck per band names the layer with the largest deficit against "
+                            "that band's requirement (min_pass_T - mean_T for pass, mean_T - max_stop_T for stop) -- "
+                            "the layer dragging the stack down. Ranking-only proxies (ATR / unknown thickness) get "
+                            "reflection_floor = None: their T is relative, so a floor is meaningless.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -498,6 +582,7 @@ TOOLS = {
     "compare_materials": compare_materials,
     "thickness_scan": thickness_scan,
     "absorption_scan": absorption_scan,
+    "stack_explain": stack_explain,
 }
 
 

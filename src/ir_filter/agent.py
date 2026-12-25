@@ -49,6 +49,10 @@ Rules:
 - When the user asks what a material absorbs or where it can be used as a window, call absorption_scan:
   it maps contiguous transparent windows (T >= threshold) and absorption bands (T < threshold) at one
   thickness, each with range, centre and mean T, plus the reflection floor (the ceiling any sheet reaches).
+- When the user asks why a SPECIFIC stack (that they picked, or one you recommended) passes or fails, call
+  stack_explain: it reports each layer's single-sheet per-band mean T and headroom below its reflection floor,
+  the stack result (mean T, score, pass/fail) and the bottleneck per band -- the layer with the largest deficit
+  against that band's requirement -- so you can say which layer drags the stack down.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -105,6 +109,20 @@ _ABS_PROPS = {
                      "windows (above). Default 0.5"},
     "n_features": {"type": "integer", "description": "Max windows/bands to report per list. Default 5"},
 }
+_STACK_EXPLAIN_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "Stack layers in order, exact ids from find_polymers or a screening result"},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                       "description": "One thickness (mm) per layer, same order as polymer_ids"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -141,6 +159,11 @@ TOOL_SCHEMAS = [
          "centre and mean T, plus the reflection floor. Answers 'where can I use this material as a window' and "
          "'what does it absorb'.",
         _ABS_PROPS, ["polymer_id"]),
+    _fn("stack_explain", "Explain a SPECIFIC stack layer by layer: each layer's single-sheet per-band mean T, its "
+         "reflection floor (1-R)^2 and headroom below it, the stack result (per-band mean T, score, pass/fail) and "
+         "the bottleneck per band -- the layer whose deficit against that band's requirement is largest. Answers "
+         "'why does THIS stack pass or fail' and 'which layer drags the stack down'.",
+         _STACK_EXPLAIN_PROPS, ["polymer_ids", "thicknesses_mm"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

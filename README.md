@@ -208,6 +208,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `compare_materials` | Side-by-side explanation of why materials win: per-band margin, Fresnel reflection floor (1-R)², absorption headroom |
 | `thickness_scan` | Sweep thicknesses for one material: per-band mean T, meets-spec, score, headroom below the reflection floor (which thickness works) |
 | `absorption_scan` | Map where one material transmits vs absorbs at one thickness: transparent windows and absorption bands, each with range, centre and mean T, plus the reflection floor |
+| `stack_explain` | Explain a specific stack layer by layer: each layer's per-band mean T and headroom below its reflection floor, the stack result, and the bottleneck per band (which layer drags the stack down) |
 
 **Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
 *"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
@@ -420,6 +421,7 @@ at http://127.0.0.1:8000/docs.
 | `POST` | `/api/compare` | Side-by-side explanation of why materials win: per-band margin, reflection floor (1-R)², absorption headroom |
 | `POST` | `/api/thickness_scan` | Sweep thicknesses for one material: per-band mean T, meets-spec, score, headroom below the reflection floor |
 | `POST` | `/api/absorption_scan` | Map where one material transmits vs absorbs at one thickness: transparent windows and absorption bands with mean T and the reflection floor |
+| `POST` | `/api/stack_explain` | Explain a specific stack layer by layer: per-layer mean T and floor, stack result, bottleneck per band |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
 | `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
 | `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |

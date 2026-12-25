@@ -90,6 +90,19 @@ class AbsScanIn(BaseModel):
     n_features: int = 5
 
 
+class StackExplainIn(BaseModel):
+    """Same flat arguments the stack_explain tool takes, for the UI / scripts."""
+    polymer_ids: list[str]
+    thicknesses_mm: list[float]
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -257,6 +270,14 @@ def thickness_scan(body: ScanIn):
 def absorption_scan(body: AbsScanIn):
     """Map where one material transmits (transparent windows) and absorbs (bands) at one thickness."""
     return _guard(tools.absorption_scan, body.polymer_id, body.thickness_mm, body.t_threshold, body.n_features)
+
+
+@app.post("/api/stack_explain")
+def stack_explain(body: StackExplainIn):
+    """Explain a specific stack layer by layer: per-layer mean T and floor, stack result, bottleneck per band."""
+    return _guard(tools.stack_explain, body.polymer_ids, body.thicknesses_mm,
+                  body.pass_bands_um, body.stop_bands_um, body.min_pass_T, body.max_stop_T,
+                  body.sensor, body.light_source, body.spectral_weighting)
 
 
 @app.post("/chat")
