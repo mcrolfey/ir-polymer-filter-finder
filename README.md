@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  130 measured spectra)   │                           │ in every band, pass / fail    │
+  │  135 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 83 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 88 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -232,7 +232,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (83), the core library
+### Calibrated materials (88), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -271,6 +271,11 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Fluoride:** SrF2 | 1 (Kaiser) | 0.19–12 µm |
 | **Perovskite:** MAPbCl3 | 1 (Brennan) | 0.43–2.5 µm |
 | **IV-VI TMD:** HfSe2 | 1 (Zotev) | 0.36–1.0 µm |
+| **III-V semiconductor:** AlAs | 1 (Rakic) | 0.22–2.48 µm |
+| **Carbonate:** dolomite (CaMg(CO3)2) | 1 (Querry) | 2.5–40 µm |
+| **Perovskite:** CsPbI3 | 1 (Aftenieva) | 0.76–1.2 µm |
+| **IV-VI TMD:** SnSe2 | 1 (Ermolaev) | 1.55–3.3 µm |
+| **Oxide window:** Cu2O | 1 (Querry) | 2.5–55.56 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -294,7 +299,10 @@ transmits 1.6–29.6 µm (n ≈ 3.9), far past any polymer. Tb3Ga5O12 (TGG) is t
 (0.54–2.5 µm, n ≈ 1.99); soda-lime is ordinary window glass (0.19–1.69 µm, n ≈ 1.52). ZrO2 is the broad
 high-index oxide window (0.24–6.89 µm, n ≈ 2.5) and GeO2 the oxide window (0.34–2.48 µm, n ≈ 1.6); SrF2 is
 the transparent low-index fluoride (n ≈ 1.37, low reflection); MAPbCl3 is the methylammonium lead chloride
-perovskite (0.43–2.5 µm); HfSe2 is the IV-VI transition-metal dichalcogenide (0.36–1.0 µm, n ≈ 4.1). The
+perovskite (0.43–2.5 µm); HfSe2 is the IV-VI transition-metal dichalcogenide (0.36–1.0 µm, n ≈ 4.1). AlAs is
+the high-index III-V window (0.63–2.48 µm, n ≈ 2.9); dolomite CaMg(CO3)2 the broad mid/far-IR carbonate
+window (2.5–40 µm, n ≈ 1.6); CsPbI3 the halide perovskite (0.76–1.2 µm, n ≈ 1.9); SnSe2 the IV-VI TMD
+(1.55–3.3 µm, n ≈ 3.0); Cu2O the far-IR oxide window (27–55 µm, n ≈ 2.5). The
 bulk semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
 below the band edge (visible and most of the NIR) and transparent across the mid/far-IR. Ge and the III-V

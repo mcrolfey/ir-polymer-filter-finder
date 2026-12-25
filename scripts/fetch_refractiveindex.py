@@ -133,6 +133,16 @@ DATASETS = [
     ("SrF2_Kaiser.yml", "main/SrF2/nk/Kaiser.yml"),
     ("MAPbCl3_Brennan.yml", "other/perovskite/CH3NH3PbCl3/nk/Brennan.yml"),
     ("HfSe2_Zotev-e.yml", "main/HfSe2/nk/Zotev-e.yml"),
+    # III-V semiconductor + carbonate window + halide perovskite + IV-VI TMD + oxide far-IR window.
+    # AlAs (0.63-2.48 um, n~2.9) the high-index III-V window; dolomite CaMg(CO3)2 (2.5-40 um,
+    # n~1.6) the broad mid/far-IR carbonate window; CsPbI3 (0.76-1.2 um, n~1.9) the halide
+    # perovskite; SnSe2 (1.55-3.3 um, n~3.0) the IV-VI TMD; Cu2O (27-55 um, n~2.5) the far-IR
+    # oxide window. Not polymers -> neat=False.
+    ("AlAs_Rakic.yml", "main/AlAs/nk/Rakic.yml"),
+    ("DOLOMITE_Querry-o.yml", "main/CaMg(CO3)2/nk/Querry-o.yml"),
+    ("CsPbI3_Aftenieva.yml", "other/perovskite/CsPbI3/nk/Aftenieva.yml"),
+    ("SnSe2_Ermolaev.yml", "main/SnSe2/nk/Ermolaev.yml"),
+    ("Cu2O_Querry.yml", "main/Cu2O/nk/Querry.yml"),
 ]
 
 

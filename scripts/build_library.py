@@ -198,6 +198,21 @@ CATALOGUE = [
         "halide perovskite", ["MAPbCl3_Brennan.yml"], ["inorganic_window"], False),
     ("HFSE2-ZOTEV-E", "Hafnium diselenide (HfSe2)", "IV-VI semiconductor",
         ["HfSe2_Zotev-e.yml"], ["inorganic_window"], False),
+    # III-V semiconductor + carbonate window + halide perovskite + IV-VI TMD + oxide far-IR window.
+    # AlAs the high-index III-V window (0.63-2.48 um, n~2.9); dolomite CaMg(CO3)2 the broad
+    # mid/far-IR carbonate window (2.5-40 um, n~1.6); CsPbI3 the halide perovskite (0.76-1.2 um);
+    # SnSe2 the IV-VI TMD (1.55-3.3 um, n~3.0); Cu2O the far-IR oxide window (27-55 um, n~2.5).
+    # Not polymers -> neat=False.
+    ("ALAS-RAKIC", "Aluminium arsenide (AlAs)", "III-V semiconductor",
+        ["AlAs_Rakic.yml"], ["inorganic_window"], False),
+    ("DOLOMITE-QUERRY-O", "Dolomite (CaMg(CO3)2)", "carbonate",
+        ["DOLOMITE_Querry-o.yml"], ["inorganic_window"], False),
+    ("CSPBI3-AFTENIEVA", "Caesium lead iodide perovskite (CsPbI3)", "halide perovskite",
+        ["CsPbI3_Aftenieva.yml"], ["inorganic_window"], False),
+    ("SNSE2-ERMOLAEV", "Tin diselenide (SnSe2)", "IV-VI semiconductor",
+        ["SnSe2_Ermolaev.yml"], ["inorganic_window"], False),
+    ("CU2O-QUERRY", "Copper(I) oxide (Cu2O)", "oxide crystal",
+        ["Cu2O_Querry.yml"], ["inorganic_window"], False),
 ]
 
 
