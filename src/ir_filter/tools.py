@@ -845,6 +845,120 @@ def robustness_scan(polymer_ids: list[str],
                             "stack, this picks the thickness design that tolerates error best.")}
 
 
+def stack_optimize(polymer_ids: list[str],
+                   pass_bands_um: list[list[float]] | None = None,
+                   stop_bands_um: list[list[float]] | None = None,
+                   min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                   sensor: str | None = None, light_source: str | None = None,
+                   spectral_weighting: bool = True,
+                   thickness_grid_mm: list[float] | None = None,
+                   start_thicknesses_mm: list[float] | None = None,
+                   max_passes: int = 8, top_k: int = 5) -> dict:
+    """Actively optimise a stack's thicknesses to maximise score (coordinate ascent).
+
+    stack_scan evaluates every grid combination (Cartesian, expensive); this instead refines each
+    layer's thickness greedily -- pick the grid point that maximises the stack score, move there,
+    repeat passes until no layer improves. Answers "what is the best thickness for THIS stack,
+    actively optimised, not just sampled on a grid". Reports the optimised thicknesses, the final
+    score and per-band results, plus the optimisation trace (which layer moved, from/to, to what
+    score). Complements stack_scan (best grid combination), thickness_robustness / robustness_scan
+    (error tolerance): this is the active maximiser.
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    grid = sorted({float(d) for d in (thickness_grid_mm if thickness_grid_mm else DEFAULT_STACK_GRID)})
+    if not grid or any(d <= 0 for d in grid):
+        return {"error": "thickness_grid_mm must be a non-empty list of thicknesses (mm)"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, grid,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+    if start_thicknesses_mm is None:
+        start = [1.0] * len(specs)
+    else:
+        start = [float(d) for d in start_thicknesses_mm]
+        if len(start) != len(specs):
+            return {"error": "start_thicknesses_mm must have one thickness per layer"}
+        if any(d <= 0 for d in start):
+            return {"error": "start_thicknesses_mm must be positive thicknesses (mm)"}
+
+    def evaluate(ds):
+        trs = [sheet_transmission(s, d) for s, d in zip(specs, ds)]
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+        return _evaluate(tr, spec, specs, list(ds))
+
+    def band_rows(res):
+        return [{"kind": b.kind, "low_um": b.low_um, "high_um": b.high_um, "coverage": b.coverage,
+                 "mean_T": b.mean_T, "passed": b.passed, "note": b.note} for b in res.bands]
+
+    cur = list(start)
+    cur_res = evaluate(cur)
+    cur_score = cur_res.score
+    best_res, best_ds = cur_res, list(cur)
+    evaluated = 1
+    trace = []
+    passes = 0
+    for _ in range(max(1, max_passes)):
+        passes += 1
+        improved = False
+        for i in range(len(specs)):
+            best_d, best_s, best_r = cur[i], cur_score, cur_res
+            for d in grid:
+                if d == cur[i]:
+                    continue
+                pds = list(cur)
+                pds[i] = d
+                try:
+                    res = evaluate(pds)
+                except ValueError:
+                    continue
+                evaluated += 1
+                if res.score > best_s + 1e-12:
+                    best_d, best_s, best_r = d, res.score, res
+            if best_s > cur_score + 1e-12:  # accepted move strictly improves this layer
+                cur[i] = best_d
+                cur_score = best_s
+                best_res, best_ds = best_r, list(cur)
+                trace.append({"pass": passes, "layer_index": i,
+                              "polymer_id": specs[i].polymer_id, "thickness_mm": best_d,
+                              "score": round(best_s, 4)})
+                improved = True
+        if not improved:
+            break
+
+    return {"stack": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family}
+                                  for s in specs],
+                      "thickness_grid_mm": grid, "start_thicknesses_mm": start,
+                      "passes_run": passes, "combinations_evaluated": evaluated, "top_k": top_k},
+            "optimised": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                                       "thickness_mm": d}
+                                      for s, d in zip(specs, best_ds)],
+                          "band_results": band_rows(best_res),
+                          "score": best_res.score, "passed_all": best_res.passed_all,
+                          "confidence": best_res.confidence.value},
+            "trace": trace,
+            "how_to_read": ("stack.start_thicknesses_mm is where the optimiser began (default 1 mm/layer). "
+                            "optimised.layers gives the actively optimised per-layer thickness; optimised. "
+                            "band_results the evaluated per-band mean T / pass flags and score at that design. "
+                            "trace is the optimisation path: each entry is a pass number, the layer whose "
+                            "thickness changed, the new thickness and the resulting score. So a layer that "
+                            "never appears in the trace was already at its best grid point. stack_optimize is "
+                            "the active maximiser (coordinate ascent over the grid); stack_scan evaluates "
+                            "every grid combination, thickness_robustness / robustness_scan check error "
+                            "tolerance. Use stack_optimize to drive the score up, then robustness_scan to "
+                            "check the design survives fabrication slip.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -860,6 +974,7 @@ TOOLS = {
     "stack_scan": stack_scan,
     "thickness_robustness": thickness_robustness,
     "robustness_scan": robustness_scan,
+    "stack_optimize": stack_optimize,
 }
 
 

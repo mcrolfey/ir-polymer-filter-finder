@@ -146,6 +146,22 @@ class RobustnessScanIn(BaseModel):
     top_k: int = 5
 
 
+class StackOptimizeIn(BaseModel):
+    """Same flat arguments the stack_optimize tool takes, for the UI / scripts."""
+    polymer_ids: list[str]
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    thickness_grid_mm: list[float] | None = None
+    start_thicknesses_mm: list[float] | None = None
+    max_passes: int = 8
+    top_k: int = 5
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -345,6 +361,15 @@ def robustness_scan(body: RobustnessScanIn):
     return _guard(tools.robustness_scan, body.polymer_ids, body.pass_bands_um, body.stop_bands_um,
                   body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
                   body.spectral_weighting, body.thickness_grid_mm, body.delta_fracs, body.top_k)
+
+
+@app.post("/api/stack_optimize")
+def stack_optimize(body: StackOptimizeIn):
+    """Actively optimise a stack's thicknesses (coordinate ascent): optimised per-layer thickness, final score, per-band results and the optimisation trace."""
+    return _guard(tools.stack_optimize, body.polymer_ids, body.pass_bands_um, body.stop_bands_um,
+                  body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
+                  body.spectral_weighting, body.thickness_grid_mm, body.start_thicknesses_mm,
+                  body.max_passes, body.top_k)
 
 
 @app.post("/chat")

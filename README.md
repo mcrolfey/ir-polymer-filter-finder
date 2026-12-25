@@ -212,6 +212,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `stack_scan` | Sweep thickness combinations for a chosen stack: top candidates ranked by score with per-band mean T and pass flags (which thicknesses should this stack be) |
 | `thickness_robustness` | Sweep +/- relative thickness errors per layer and re-evaluate: score/pass flags per error, most fragile layer ranked (how tolerant is this design) |
 | `robustness_scan` | Sweep the whole thickness grid AND +/- errors per layer for every combination: designs ranked by worst-case (robust) score (which thicknesses survive fabrication slip) |
+| `stack_optimize` | Actively optimise a stack's thicknesses (coordinate ascent over the grid) to maximise the score: optimised per-layer thickness, final score, per-band results and the optimisation trace (what is the best thickness for this stack) |
 
 **Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
 *"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
@@ -446,6 +447,7 @@ at http://127.0.0.1:8000/docs.
 | `POST` | `/api/stack_scan` | Sweep stack thickness combinations: top candidates ranked by score with per-band mean T and pass flags |
 | `POST` | `/api/thickness_robustness` | Sweep +/- thickness errors per layer: score/pass flags per error, most fragile layer ranked |
 | `POST` | `/api/robustness_scan` | Sweep the thickness grid + +/- errors per layer: designs ranked by worst-case (robust) score |
+| `POST` | `/api/stack_optimize` | Actively optimise a stack's thicknesses (coordinate ascent): optimised per-layer thickness, final score, per-band results and the optimisation trace |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
 | `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
 | `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |

@@ -13,7 +13,7 @@ INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
 thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> stack_scan to sweep a stack's thickness grid and pick the best combination
--> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> absorption_scan to map where that material
+-> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> stack_optimize to actively maximise the score for the chosen stack (coordinate ascent, with the optimisation trace) -> absorption_scan to map where that material
 transmits vs absorbs -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
@@ -168,6 +168,24 @@ def robustness_scan(polymer_ids: list[str], pass_bands_um: list[list[float]] | N
     return tools.robustness_scan(polymer_ids, pass_bands_um, stop_bands_um, min_pass_T, max_stop_T,
                                  sensor, light_source, spectral_weighting, thickness_grid_mm,
                                  delta_fracs, top_k)
+
+
+@mcp.tool()
+def stack_optimize(polymer_ids: list[str], pass_bands_um: list[list[float]] | None = None,
+        stop_bands_um: list[list[float]] | None = None, min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+        sensor: str | None = None, light_source: str | None = None, spectral_weighting: bool = True,
+        thickness_grid_mm: list[float] | None = None, start_thicknesses_mm: list[float] | None = None,
+        max_passes: int = 8, top_k: int = 5) -> dict:
+    """Actively optimise a stack's thicknesses (coordinate ascent over the grid) to maximise the score:
+    each pass sweeps one layer's thickness, keeps the grid point that improves the stack score, and
+    repeats until no layer improves. Give exact ids (from find_polymers or a screening result), an
+    optional thickness grid, an optional starting thickness per layer, and at least one band (pass or
+    stop). Returns the optimised per-layer thickness, the final score and per-band results, plus the
+    optimisation trace (which layer moved, to what thickness, to what score). Answers "what is the best
+    thickness for THIS stack" -- the active maximiser, not a grid sample."""
+    return tools.stack_optimize(polymer_ids, pass_bands_um, stop_bands_um, min_pass_T, max_stop_T,
+                                sensor, light_source, spectral_weighting, thickness_grid_mm,
+                                start_thicknesses_mm, max_passes, top_k)
 
 
 def main() -> None:

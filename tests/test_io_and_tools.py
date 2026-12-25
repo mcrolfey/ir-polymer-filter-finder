@@ -77,7 +77,8 @@ def test_tools_are_json_serialisable():
                 tools.stack_explain(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
                 tools.stack_scan(["SYN-LP1", "SYN-SP1"], **spec),
                 tools.thickness_robustness(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
-                tools.robustness_scan(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec)):
+                tools.robustness_scan(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec),
+                tools.stack_optimize(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -388,3 +389,46 @@ def test_robustness_scan_error_paths():
     assert "error" in tools.robustness_scan(["SYN-CLR"], thickness_grid_mm=[0.0, 5.0], pass_bands_um=[[0.8, 1.1]])
     assert "error" in tools.robustness_scan(["SYN-CLR"], pass_bands_um=[[0.8, 1.1]], delta_fracs=[0.0])
     assert "error" in tools.robustness_scan(["SYN-CLR"], pass_bands_um=[[0.8, 1.1]], delta_fracs=[1.5])
+
+
+def test_stack_optimize_improves_from_bad_start():
+    out = tools.stack_optimize(["SYN-CLR", "SYN-LWIR"],
+                               pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                               thickness_grid_mm=[0.1, 0.2, 1.0, 5.0, 10.0],
+                               start_thicknesses_mm=[0.1, 0.1], max_passes=8)
+    assert "error" not in out
+    opt = out["optimised"]
+    assert opt["score"] == pytest.approx(1.0)
+    assert opt["passed_all"] is True
+    # SYN-LWIR must have been driven up to the thickness that blocks 3.4-3.5 um
+    lwir = next(l for l in opt["layers"] if l["polymer_id"] == "SYN-LWIR")
+    assert lwir["thickness_mm"] == 1.0
+    # the trace records the improving move (layer 1 = SYN-LWIR, new thickness 1.0)
+    assert any(t["layer_index"] == 1 and t["thickness_mm"] == 1.0 and t["score"] == pytest.approx(1.0)
+               for t in out["trace"])
+    assert out["stack"]["start_thicknesses_mm"] == [0.1, 0.1]
+
+
+def test_stack_optimize_already_optimal_no_trace():
+    out = tools.stack_optimize(["SYN-CLR", "SYN-LWIR"],
+                               pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                               thickness_grid_mm=[0.1, 0.2, 1.0, 5.0, 10.0],
+                               start_thicknesses_mm=[1.0, 1.0], max_passes=8)
+    assert "error" not in out
+    assert out["optimised"]["score"] == pytest.approx(1.0)
+    assert out["optimised"]["passed_all"] is True
+    # already at the optimum -> no moves recorded, one confirming pass
+    assert out["trace"] == []
+    assert out["stack"]["passes_run"] == 1
+
+
+def test_stack_optimize_error_paths():
+    assert "error" in tools.stack_optimize([], pass_bands_um=[[0.8, 1.1]])  # empty
+    assert "error" in tools.stack_optimize(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
+    assert "did_you_mean" in tools.stack_optimize(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.stack_optimize(["SYN-CLR"])  # no bands
+    assert "error" in tools.stack_optimize(["SYN-CLR"], thickness_grid_mm=[0.0, 5.0], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.stack_optimize(["SYN-CLR", "SYN-LWIR"], pass_bands_um=[[0.8, 1.1]],
+                                           start_thicknesses_mm=[1.0])  # wrong length
+    assert "error" in tools.stack_optimize(["SYN-CLR"], pass_bands_um=[[0.8, 1.1]],
+                                           start_thicknesses_mm=[0.0])  # non-positive

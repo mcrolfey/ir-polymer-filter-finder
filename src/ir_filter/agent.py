@@ -63,6 +63,11 @@ Rules:
   robustness_scan: it sweeps the whole thickness grid AND the +/- delta_frac errors per layer for every
   combination, scoring each by its worst-case score, and returns the designs ranked by robustness -- the
   most forgiving thicknesses, not just the best nominal ones.
+- When the user asks for the BEST thickness for a stack (actively maximise, not sample the grid), call
+  stack_optimize: it does coordinate ascent over the grid -- each pass sweeps one layer's thickness, keeps the
+  grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
+  thicknesses, the final score and per-band results plus the optimisation trace. Use it to drive the score up,
+  then robustness_scan to check the design survives fabrication slip.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -171,6 +176,13 @@ _ROBUST_SCAN_PROPS = _STACK_SCAN_PROPS | {
                     "description": "Relative thickness errors (+/-) to sweep per layer, e.g. [0.05, 0.1, 0.2]. "
                     "Omit for the default +/-5%, 10%, 20% sweep"},
 }
+_STACK_OPT_PROPS = _STACK_SCAN_PROPS | {
+    "start_thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                             "description": "One starting thickness (mm) per layer for the optimiser, same "
+                             "order as polymer_ids. Omit to start at 1 mm/layer"},
+    "max_passes": {"type": "integer",
+                   "description": "Max coordinate-ascent passes over the grid. Default 8"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -227,6 +239,13 @@ TOOL_SCHEMAS = [
          "worst-case per-band mean T. Answers 'which thicknesses should this stack be to survive fabrication "
          "slip' -- the most forgiving design, not just the best nominal one.",
          _ROBUST_SCAN_PROPS, ["polymer_ids"]),
+    _fn("stack_optimize", "Actively optimise a stack's thicknesses (coordinate ascent over the grid) to "
+         "maximise the score: each pass sweeps one layer's thickness, keeps the grid point that improves "
+         "the stack score, and repeats until no layer improves. Returns the optimised per-layer thickness, "
+         "the final score and per-band results, plus the optimisation trace (which layer moved, to what "
+         "thickness, to what score). Answers 'what is the best thickness for THIS stack' -- the active "
+         "maximiser, not a grid sample.",
+         _STACK_OPT_PROPS, ["polymer_ids"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"
