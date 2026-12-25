@@ -362,6 +362,70 @@ def compare_materials(polymer_ids: list[str], thickness_mm: float = 1.0,
                             "meets the spec.")}
 
 
+def thickness_scan(polymer_id: str, pass_bands_um: list[list[float]] | None = None,
+                   stop_bands_um: list[list[float]] | None = None,
+                   min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+                   thicknesses_mm: list[float] | None = None, light_source: str | None = None,
+                   spectral_weighting: bool = True) -> dict:
+    """Sweep a thickness range for ONE material and report, at each thickness, the per-band mean T,
+    whether the spec is met, the score and the headroom below the reflection floor.
+
+    Screening answers "which material wins"; compare_materials explains "why" at one fixed
+    thickness; this answers "which thickness works" for a chosen material.
+
+    reflection_floor = (1-R)^2, R = ((n-1)/(n+1))^2 -- the most a sheet of this material transmits
+    even at 0 mm (normal incidence, incoherent). headroom_below_floor = floor - mean_T is what
+    absorption still removes at that thickness: ~0 means reflection-limited (a thicker sheet cannot
+    help), larger means absorption-limited (thinner passes more, thicker blocks more). Ranking-only
+    proxies (ATR / unknown thickness) get reflection_floor = None: their T is relative, so a floor
+    would be meaningless.
+    """
+    lib = get_library()
+    try:
+        s = lib.get(polymer_id)
+    except KeyError:
+        guess = find_polymers(re.sub(r"[-_]", " ", polymer_id).split()[0] if polymer_id else "")["polymers"][:8]
+        return {"error": f"Unknown polymer_id {polymer_id!r}. Use an exact id from a tool result or find_polymers.",
+                "did_you_mean": [g["polymer_id"] for g in guess]}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+    floor = round((1.0 - fresnel_R(s.refractive_index)) ** 2, 4) if s.calibrated else None
+    rows = []
+    for d in sorted(spec.thicknesses_mm):
+        tr = sheet_transmission(s, d, spec.include_fresnel)
+        cand = _evaluate(tr, spec, [s], [d])
+        bands = []
+        for b in cand.bands:
+            bd = {"kind": b.kind, "low_um": b.low_um, "high_um": b.high_um, "coverage": b.coverage,
+                  "mean_T": b.mean_T, "passed": b.passed}
+            if b.mean_T is not None:
+                bd["margin"] = (round(b.mean_T - min_pass_T, 4) if b.kind == "pass"
+                                else round(max_stop_T - b.mean_T, 4))
+                if floor is not None:
+                    bd["headroom_below_floor"] = round(floor - b.mean_T, 4)
+            bands.append(bd)
+        rows.append({"thickness_mm": d, "score": cand.score, "passed_all": cand.passed_all,
+                     "confidence": cand.confidence.value, "bands": bands})
+    best = max(rows, key=lambda r: (r["passed_all"], r["score"], r["thickness_mm"]))
+    return {"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+            "reflection_floor": floor,
+            "floor_note": (None if floor is not None else
+                          "ranking-only proxy (unknown thickness): T is relative, no real floor"),
+            "min_pass_T": min_pass_T, "max_stop_T": max_stop_T, "sensor": sensor,
+            "light_source": light_source, "spectral_weighting": spectral_weighting,
+            "thicknesses_mm": [r["thickness_mm"] for r in rows],
+            "best_thickness_mm": best["thickness_mm"], "best_passed_all": best["passed_all"],
+            "scan": rows,
+            "how_to_read": ("Each row is one sheet thickness. Per band: mean_T and margin to the requirement "
+                            "(positive meets spec); headroom_below_floor = reflection_floor - mean_T is what "
+                            "absorption removes at that thickness (~0 = reflection-limited, thickness cannot "
+                            "help; larger = absorption-limited). best_thickness_mm maximises "
+                            "(passed_all, score, thickness).")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -371,6 +435,7 @@ TOOLS = {
     "evaluate_stacked_filters": evaluate_stacked_filters,
     "inspect_polymer_spectrum": inspect_polymer_spectrum,
     "compare_materials": compare_materials,
+    "thickness_scan": thickness_scan,
 }
 
 

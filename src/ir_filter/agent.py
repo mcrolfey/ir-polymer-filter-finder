@@ -42,6 +42,10 @@ Rules:
 - When the user asks WHY a material wins (or you must explain the ranking), call compare_materials on the top
   candidates: it reports each band's margin plus the reflection floor (1-R)^2 and the absorption headroom
   below it, so you can say whether a material is reflection-limited or absorption-limited.
+- When the user asks WHICH THICKNESS works for a material you have chosen (or you must pick a thickness), call
+  thickness_scan: it sweeps a thickness range for one material and reports, per thickness, the per-band mean T,
+  meets-spec, score and headroom below the reflection floor, so you can say whether the material is
+  reflection-limited (thicker cannot help) or absorption-limited (thinner passes more, thicker blocks more).
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -76,6 +80,20 @@ _COMPARE_PROPS = {
                      "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
     "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
 }
+_SCAN_PROPS = {
+    "polymer_id": {"type": "string",
+                   "description": "Exact polymer_id to scan, from find_polymers or a screening result"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                       "description": "Thicknesses (mm) to sweep. Omit for the default 0.05-3 mm sweep"},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -103,6 +121,10 @@ TOOL_SCHEMAS = [
          "per-band mean T, margin to the requirement, the Fresnel reflection floor (1-R)^2 and the absorption "
          "headroom below it (reflection-limited vs absorption-limited).",
         _COMPARE_PROPS, ["polymer_ids"]),
+    _fn("thickness_scan", "Sweep a thickness range for ONE material and report, at each thickness, the per-band "
+         "mean T, meets-spec, score and the headroom below the reflection floor (1-R)^2: answers 'which thickness "
+         "works' for a chosen material (reflection-limited vs absorption-limited across thickness).",
+        _SCAN_PROPS, ["polymer_id"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

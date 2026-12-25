@@ -11,7 +11,8 @@ from .. import tools
 
 INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals/glasses and bulk semiconductors. All numbers must come from these tools.
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
--> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> inspect_polymer_spectrum for details.
+-> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
+thickness -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
@@ -81,6 +82,20 @@ def compare_materials(polymer_ids: list[str], thickness_mm: float = 1.0,
     (pass or stop) and exact ids from find_polymers or a screening result."""
     return tools.compare_materials(polymer_ids, thickness_mm, pass_bands_um, stop_bands_um, min_pass_T,
                                    max_stop_T, sensor, light_source, spectral_weighting)
+
+
+@mcp.tool()
+def thickness_scan(polymer_id: str, pass_bands_um: list[list[float]] | None = None,
+        stop_bands_um: list[list[float]] | None = None, min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+        sensor: str | None = None, thicknesses_mm: list[float] | None = None,
+        light_source: str | None = None, spectral_weighting: bool = True) -> dict:
+    """Sweep a thickness range for ONE material and report, at each thickness, the per-band mean T,
+    meets-spec, score and the headroom below the reflection floor (1-R)^2. Answers "which thickness works"
+    for a chosen material: ~0 headroom = reflection-limited (a thicker sheet cannot help), larger =
+    absorption-limited (thinner passes more, thicker blocks more). Give an exact id from find_polymers and
+    at least one band (pass or stop); thicknesses_mm defaults to a 0.05-3 mm sweep."""
+    return tools.thickness_scan(polymer_id, pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                                thicknesses_mm, light_source, spectral_weighting)
 
 
 def main() -> None:

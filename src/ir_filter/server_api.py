@@ -69,6 +69,19 @@ class CompareIn(BaseModel):
     spectral_weighting: bool = True
 
 
+class ScanIn(BaseModel):
+    """Same flat arguments the thickness_scan tool takes, for the UI / scripts."""
+    polymer_id: str
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    thicknesses_mm: list[float] | None = None
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -222,6 +235,14 @@ def compare(body: CompareIn):
     return _guard(tools.compare_materials, body.polymer_ids, body.thickness_mm, body.pass_bands_um,
                   body.stop_bands_um, body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
                   body.spectral_weighting)
+
+
+@app.post("/api/thickness_scan")
+def thickness_scan(body: ScanIn):
+    """Sweep thicknesses for one material: per-band mean T, meets-spec, score, headroom below the floor."""
+    return _guard(tools.thickness_scan, body.polymer_id, body.pass_bands_um, body.stop_bands_um,
+                  body.min_pass_T, body.max_stop_T, body.sensor, body.thicknesses_mm,
+                  body.light_source, body.spectral_weighting)
 
 
 @app.post("/chat")

@@ -192,3 +192,31 @@ def test_compare_materials_error_paths():
     assert "error" in tools.compare_materials(["SYN-CLR"])  # no bands
     out = tools.compare_materials(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
     assert "error" in out and "did_you_mean" in out
+
+
+def test_thickness_scan_sweeps_and_reports_floor_headroom():
+    out = tools.thickness_scan("SYN-CLR", pass_bands_um=[[0.8, 1.1]], thicknesses_mm=[0.5, 1.0, 2.0])
+    assert "error" not in out
+    # synthetic n = 1.5 -> floor = (1 - ((1.5-1)/(1.5+1))^2)^2 = 0.9216
+    assert out["reflection_floor"] == pytest.approx(0.9216, abs=1e-3)
+    assert out["thicknesses_mm"] == [0.5, 1.0, 2.0]
+    assert len(out["scan"]) == 3
+    # SYN-CLR is broadband-clear: T sits at the floor at every thickness, so it always passes
+    assert all(r["passed_all"] for r in out["scan"])
+    for r in out["scan"]:
+        pass_band = next(b for b in r["bands"] if b["kind"] == "pass")
+        assert pass_band["mean_T"] == pytest.approx(out["reflection_floor"], abs=1e-3)
+        assert pass_band["headroom_below_floor"] == pytest.approx(
+            out["reflection_floor"] - pass_band["mean_T"], abs=1e-3)
+    assert out["best_thickness_mm"] in (0.5, 1.0, 2.0)
+
+
+def test_thickness_scan_proxy_has_no_floor():
+    out = tools.thickness_scan("SYN-ATR", pass_bands_um=[[0.8, 1.1]], thicknesses_mm=[1.0])
+    assert out["reflection_floor"] is None and out["floor_note"]
+
+
+def test_thickness_scan_error_paths():
+    assert "error" in tools.thickness_scan("NOT-A-MATERIAL", pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.thickness_scan("SYN-CLR")  # no bands
+    assert "error" in tools.thickness_scan("SYN-CLR", pass_bands_um=[[0.8, 1.1]], thicknesses_mm=[0])
