@@ -77,6 +77,13 @@ DATASETS = [
     ("InP_Adachi.yml", "main/InP/nk/Adachi.yml"),
     ("GaP_Adachi.yml", "main/GaP/nk/Adachi.yml"),
     ("AlSb_Adachi.yml", "main/AlSb/nk/Adachi.yml"),
+    # More IR-window crystals: complete the alkali-halide family (NaCl, CsI already in), add the
+    # fluoride far-IR window CaF2 and the layered far-IR/THz chalcogenide GaSe (e and o rays).
+    ("KCl_Querry.yml", "main/KCl/nk/Querry.yml"),
+    ("CsBr_Querry.yml", "main/CsBr/nk/Querry.yml"),
+    ("CaF2_Kaiser.yml", "main/CaF2/nk/Kaiser.yml"),
+    ("GaSe-e_Chen.yml", "main/GaSe/nk/Chen-nk-e.yml"),
+    ("GaSe-o_Chen.yml", "main/GaSe/nk/Chen-nk-o.yml"),
 ]
 
 

@@ -115,6 +115,18 @@ CATALOGUE = [
      ["bulk_semiconductor"], False),
     ("ALSB-ADACHI", "Aluminium antimonide (AlSb)", "III-V semiconductor", ["AlSb_Adachi.yml"],
      ["bulk_semiconductor"], False),
+    # More IR-window crystals: alkali-halide windows complete the NaCl/CsI family; CaF2 is the
+    # fluoride far-IR window beside BaF2; GaSe is the layered far-IR/THz chalcogenide (e and o ray).
+    ("KCL-QUERRY", "Potassium chloride (KCl)", "alkali halide", ["KCl_Querry.yml"],
+     ["inorganic_window"], False),
+    ("CSBR-QUERRY", "Caesium bromide (CsBr)", "alkali halide", ["CsBr_Querry.yml"],
+     ["inorganic_window"], False),
+    ("CAF2-KAISER", "Calcium fluoride (CaF2)", "fluoride crystal", ["CaF2_Kaiser.yml"],
+     ["inorganic_window"], False),
+    ("GASE-E-CHEN", "Gallium selenide (GaSe), e-ray", "chalcogenide", ["GaSe-e_Chen.yml"],
+     ["inorganic_window"], False),
+    ("GASE-O-CHEN", "Gallium selenide (GaSe), o-ray", "chalcogenide", ["GaSe-o_Chen.yml"],
+     ["inorganic_window"], False),
 ]
 
 
