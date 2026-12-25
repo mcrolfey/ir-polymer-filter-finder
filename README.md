@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  106 measured spectra)   │                           │ in every band, pass / fail    │
+  │  110 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 59 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 63 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -227,7 +227,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (59), the core library
+### Calibrated materials (63), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -249,7 +249,9 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Inorganic bulk windows:** NaCl, KCl, CsI, CsBr, CaF2, BaF2, MgF2, ZnSe, ZnS, sapphire (e + o ray), fused silica, YAG, GaAs, Si, MgO | 1 each (Querry, Kaiser, Franta, Synowicki) | 0.02–400 µm |
 | **Bulk semiconductors:** Ge, InSb, InAs, GaSb, InP, GaP, AlSb | 1 each (Amotchkina, Adachi) | 0.2–12.4 µm |
 | **Layered chalcogenide (far IR / THz):** GaSe (e + o ray) | 1 each (Chen) | 3–1500 µm |
-| **Chalcogenide glasses (mid IR):** As2S3 | 1 (Synowicki) | 0.13–33 µm |
+| **Chalcogenide glasses (mid IR):** As2S3, GeS2 | 1 each (Synowicki, Slavich) | 0.13–33 µm / 0.25–1.70 µm |
+| **Nitride windows:** Si3N4, AlN | 1 each (Kischkat) | 1.54–14.29 µm |
+| **II-VI semiconductor:** CdTe | 1 (Treharne) | 0.30–1.50 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -259,7 +261,9 @@ uses the e-ray and o-ray Querry files; the database's plain Al2O3/Querry entry i
 mirror, not sapphire. The alkali halides (NaCl, KCl, CsI, CsBr) and fluoride crystals (BaF2, CaF2, MgF2) complete
 the classic IR-window family — KCl and CsBr are hygroscopic, so use them in dry rooms. GaSe is the layered
 far-IR/THz chalcogenide: transparent 3–15 µm, with a phonon resonance around 42–46 µm. As2S3 is the workhorse
-mid-IR chalcogenide glass (transparent ~0.5–23 µm). The bulk
+mid-IR chalcogenide glass (transparent ~0.5–23 µm); GeS2 is its higher-index cousin (0.25–1.70 µm). The
+nitride windows Si3N4 and AlN (transparent ~1.5–14 µm, n ≈ 2.0–2.4) are the low-reflection mid-IR window
+materials for thermal cameras, and CdTe is the II-VI semiconductor window (0.30–1.50 µm). The bulk
 semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
 below the band edge (visible and most of the NIR) and transparent across the mid/far-IR. Ge and the III-V
@@ -302,7 +306,7 @@ folders, which in the published zip are copies of the nylon-fragment and polysty
 | NIST, SDBS, SpectraBase | Terms of use forbid bulk download |
 | PubChem | No IR spectra |
 | Formula-only n data (CR-39, Zeonex, PVA, PLA, cellulose, SU-8 and others) | Refractive index only, no absorption (k), so transmission can't be computed |
-| Other inorganic n,k sets (SrF2, CdF2, KBr, LiF, TlBr, MgF2, TiO2, Ta2O5, HfO2, Si3N4, SiC, ZnTe) and the glass folder | k-only, formula-only, phonon-region only, thin films, or no tabulated k in the useful window; the bulk windows and semiconductors above cover the useful IR range |
+| Other inorganic n,k sets (SrF2, CdF2, KBr, LiF, TlBr, TiO2, Ta2O5, HfO2, SiC, ZnTe) and the glass folder | k-only, formula-only, phonon-region only, thin films, or no tabulated k in the useful window; the bulk windows and semiconductors above cover the useful IR range |
 | Thin-film resists (ma-N, Nanoscribe IP) | Lithography resists, not filter materials |
 | Polymer Tg/Tm IR dataset (Zenodo 16024594) | Labelled CC-BY, but its sample codes match SpectraBase IDs, whose terms forbid redistribution |
 | Transparent-wood polymers (Zenodo 19233176) | Spreadsheet corrupted (numbers saved as times, columns mislabelled, %T above 100) |

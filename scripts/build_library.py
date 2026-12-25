@@ -134,6 +134,17 @@ CATALOGUE = [
       ["As2S3_Synowicki.yml"], ["inorganic_window"], False),
     ("MGF2-FRANTA", "Magnesium fluoride (MgF2, helenite)", "fluoride crystal",
       ["MgF2_Franta.yml"], ["inorganic_window"], False),
+    # Nitride mid-IR windows + chalcogenide glass + II-VI semiconductor. Si3N4 and AlN are the
+    # low-index nitride windows (transparent ~1.5-5 um); GeS2 is a chalcogenide glass beside As2S3;
+    # CdTe is the II-VI semiconductor window. Not polymers -> neat=False.
+    ("SIN3N4-KISCHKAT", "Silicon nitride (Si3N4)", "nitride insulator", ["SIN3N4_Kischkat.yml"],
+      ["inorganic_window"], False),
+    ("ALN-KISCHKAT", "Aluminium nitride (AlN)", "nitride semiconductor", ["ALN_Kischkat.yml"],
+      ["inorganic_window"], False),
+    ("GES2-SLAVICH", "Germanium disulfide (GeS2) chalcogenide glass", "chalcogenide glass",
+      ["GES2_Slavich.yml"], ["inorganic_window"], False),
+    ("CDTE-TREHARNE", "Cadmium telluride (CdTe)", "II-VI semiconductor", ["CDTE_Treharne.yml"],
+      ["inorganic_window"], False),
 ]
 
 

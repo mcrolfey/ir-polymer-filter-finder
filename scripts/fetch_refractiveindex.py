@@ -88,6 +88,13 @@ DATASETS = [
     # (transparent ~0.5-23 um); MgF2 (helenite) is the UV/short-IR fluoride window beside CaF2/BaF2.
     ("As2S3_Synowicki.yml", "main/As2S3/nk/Synowicki.yml"),
     ("MgF2_Franta.yml", "main/MgF2/nk/Franta.yml"),
+    # Nitride mid-IR windows + chalcogenide glass + II-VI semiconductor: Si3N4 and AlN are the
+    # low-index nitride windows (transparent ~1.5-5 um); GeS2 is a chalcogenide glass beside As2S3;
+    # CdTe is the II-VI semiconductor window. Not polymers -> neat=False.
+    ("SIN3N4_Kischkat.yml", "main/Si3N4/nk/Kischkat.yml"),
+    ("ALN_Kischkat.yml", "main/AlN/nk/Kischkat.yml"),
+    ("GES2_Slavich.yml", "main/GeS2/nk/Slavich-alpha.yml"),
+    ("CDTE_Treharne.yml", "main/CdTe/nk/Treharne.yml"),
 ]
 
 
