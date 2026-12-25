@@ -113,6 +113,16 @@ DATASETS = [
     ("SCALMGO4_Stefaniuk-e.yml", "main/ScAlMgO4/nk/Stefaniuk-e.yml"),
     ("LAALO3_Chernova.yml", "main/LaAlO3/nk/Chernova.yml"),
     ("BIFE03_Kumar.yml", "main/BiFeO3/nk/Kumar.yml"),
+    # Phase-change chalcogenide + garnet + spinel + perovskite + glass windows. Ge2Sb2Te5 is the
+    # phase-change memory alloy (amorphous state transmits 1.6-29.6 um, far past any polymer);
+    # Tb3Ga5O12 (TGG) the magneto-optic garnet (0.29-7.28 um); MgAl2O4 the spinel window
+    # (0.18-1.68 um); CsPbBr3 the halide perovskite (0.54-2.5 um); soda-lime ordinary window glass.
+    # Not polymers -> neat=False.
+    ("Ge2Sb2Te5_Frantz-amorphous.yml", "main/Ge2Sb2Te5/nk/Frantz-amorphous.yml"),
+    ("Tb3Ga5O12_Franta.yml", "main/Tb3Ga5O12/nk/Franta.yml"),
+    ("MgAl2O4_Chernova.yml", "main/MgAl2O4/nk/Chernova.yml"),
+    ("CsPbBr3_Brennan.yml", "other/perovskite/CsPbBr3/nk/Brennan.yml"),
+    ("SodaLime_Kamptner.yml", "glass/misc/soda-lime/nk/Kamptner.yml"),
 ]
 
 

@@ -169,6 +169,20 @@ CATALOGUE = [
       ["inorganic_window"], False),
     ("BIFE03-KUMAR", "Bismuth ferrite (BiFeO3)", "oxide crystal", ["BIFE03_Kumar.yml"],
       ["inorganic_window"], False),
+    # Phase-change chalcogenide + garnet + spinel + perovskite + glass windows. Ge2Sb2Te5 is the
+    # phase-change memory alloy (amorphous state transmits 1.6-29.6 um -- far past any polymer);
+    # Tb3Ga5O12 (TGG) the magneto-optic garnet; MgAl2O4 the spinel window; CsPbBr3 the halide
+    # perovskite; soda-lime ordinary window glass. Not polymers -> neat=False.
+    ("GE2SB2TE5-FRANTZ-AMORPH", "Germanium antimony telluride (Ge2Sb2Te5, amorphous)",
+       "phase-change chalcogenide", ["Ge2Sb2Te5_Frantz-amorphous.yml"], ["inorganic_window"], False),
+    ("TB3GA5O12-FRANTA", "Terbium gallium garnet (Tb3Ga5O12, TGG)", "garnet crystal",
+       ["Tb3Ga5O12_Franta.yml"], ["inorganic_window"], False),
+    ("MGAL2O4-CHERNOVA", "Magnesium aluminate spinel (MgAl2O4)", "spinel crystal",
+       ["MgAl2O4_Chernova.yml"], ["inorganic_window"], False),
+    ("CSPBBR3-BRENNAN", "Caesium lead bromide perovskite (CsPbBr3)", "halide perovskite",
+       ["CsPbBr3_Brennan.yml"], ["inorganic_window"], False),
+    ("SODALIME-KAMPTNER", "Soda-lime window glass", "glass",
+       ["SodaLime_Kamptner.yml"], ["inorganic_window"], False),
 ]
 
 
