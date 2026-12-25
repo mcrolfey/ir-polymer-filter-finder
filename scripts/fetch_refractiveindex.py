@@ -95,6 +95,15 @@ DATASETS = [
     ("ALN_Kischkat.yml", "main/AlN/nk/Kischkat.yml"),
     ("GES2_Slavich.yml", "main/GeS2/nk/Slavich-alpha.yml"),
     ("CDTE_Treharne.yml", "main/CdTe/nk/Treharne.yml"),
+    # High-index oxide coating windows + fluoride + amber II-VI filter. HfO2 is the workhorse
+    # high-index coating oxide (transparent ~0.35-10.3 um); Ta2O5 and Nb2O5 are the other classic
+    # high-index oxides; GdF3 is a fluoride window; CdS is the amber (red-transmitting) II-VI
+    # filter. Not polymers -> neat=False.
+    ("HfO2_Franta.yml", "main/HfO2/nk/Franta.yml"),
+    ("Ta2O5_Franta-2025.yml", "main/Ta2O5/nk/Franta-2025.yml"),
+    ("Nb2O5_Franta.yml", "main/Nb2O5/nk/Franta.yml"),
+    ("GdF3_Franta.yml", "main/GdF3/nk/Franta.yml"),
+    ("CdS_Treharne.yml", "main/CdS/nk/Treharne.yml"),
 ]
 
 

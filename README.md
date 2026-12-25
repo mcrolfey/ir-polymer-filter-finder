@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  110 measured spectra)   │                           │ in every band, pass / fail    │
+  │  115 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 63 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 68 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -229,7 +229,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (63), the core library
+### Calibrated materials (68), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -253,7 +253,9 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Layered chalcogenide (far IR / THz):** GaSe (e + o ray) | 1 each (Chen) | 3–1500 µm |
 | **Chalcogenide glasses (mid IR):** As2S3, GeS2 | 1 each (Synowicki, Slavich) | 0.13–33 µm / 0.25–1.70 µm |
 | **Nitride windows:** Si3N4, AlN | 1 each (Kischkat) | 1.54–14.29 µm |
-| **II-VI semiconductor:** CdTe | 1 (Treharne) | 0.30–1.50 µm |
+| **High-index oxide coatings:** HfO2, Ta2O5, Nb2O5 | 1 each (Franta) | transparent ~0.3–10 µm |
+| **Fluoride (thin films):** GdF3 | 1 (Franta) | 0.13–4.64 µm |
+| **II-VI semiconductors:** CdTe, CdS (amber) | 1 each (Treharne) | 0.30–1.50 µm / 0.54–1.50 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -265,8 +267,10 @@ the classic IR-window family — KCl and CsBr are hygroscopic, so use them in dr
 far-IR/THz chalcogenide: transparent 3–15 µm, with a phonon resonance around 42–46 µm. As2S3 is the workhorse
 mid-IR chalcogenide glass (transparent ~0.5–23 µm); GeS2 is its higher-index cousin (0.25–1.70 µm). The
 nitride windows Si3N4 and AlN (transparent ~1.5–14 µm, n ≈ 2.0–2.4) are the low-reflection mid-IR window
-materials for thermal cameras, and CdTe is the II-VI semiconductor window (0.30–1.50 µm). The bulk
-semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
+materials for thermal cameras, and CdTe is the II-VI semiconductor window (0.30–1.50 µm). HfO2, Ta2O5 and
+Nb2O5 are the classic high-index coating oxides (transparent ~0.3–10 µm), GdF3 is a fluoride window measured
+on thin films (n ≈ 1.6), and CdS is the amber filter (transmits red, absorbs blue-green, 0.54–1.50 µm). The
+bulk semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
 below the band edge (visible and most of the NIR) and transparent across the mid/far-IR. Ge and the III-V
 antimonides are the classic thermal-camera window materials.

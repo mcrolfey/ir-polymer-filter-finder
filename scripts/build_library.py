@@ -145,6 +145,19 @@ CATALOGUE = [
       ["GES2_Slavich.yml"], ["inorganic_window"], False),
     ("CDTE-TREHARNE", "Cadmium telluride (CdTe)", "II-VI semiconductor", ["CDTE_Treharne.yml"],
       ["inorganic_window"], False),
+    # High-index oxide coating windows + fluoride + amber II-VI filter. HfO2 is the workhorse
+    # high-index coating oxide; Ta2O5/Nb2O5 the other classic high-index oxides; GdF3 a fluoride
+    # window; CdS the amber filter (transmits red, absorbs blue-green). Not polymers -> neat=False.
+    ("HFO2-FRANTA", "Hafnium oxide (HfO2)", "oxide crystal", ["HfO2_Franta.yml"],
+      ["inorganic_window"], False),
+    ("TA2O5-FRANTA-2025", "Tantalum oxide (Ta2O5)", "oxide crystal", ["Ta2O5_Franta-2025.yml"],
+      ["inorganic_window"], False),
+    ("NB2O5-FRANTA", "Niobium oxide (Nb2O5)", "oxide crystal", ["Nb2O5_Franta.yml"],
+      ["inorganic_window"], False),
+    ("GDF3-FRANTA", "Gadolinium fluoride (GdF3)", "fluoride crystal", ["GdF3_Franta.yml"],
+      ["inorganic_window"], False),
+    ("CDS-TREHARNE", "Cadmium sulfide (CdS, amber)", "II-VI semiconductor", ["CdS_Treharne.yml"],
+      ["inorganic_window"], False),
 ]
 
 
