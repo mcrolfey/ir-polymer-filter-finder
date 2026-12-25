@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  104 measured spectra)   │                           │ in every band, pass / fail    │
+  │  106 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 57 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 59 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -226,7 +226,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (57), the core library
+### Calibrated materials (59), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -245,18 +245,20 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Far-IR / terahertz:** Kapton | 3 (Smith, Cunningham, Sahin) | 29 µm–3 mm |
 | Kapton, mid-IR (Kawka) | 1 | 1.8–5 µm |
 | **Organic semiconductor films:** MDMO-PPV, F8BT, PTB7, PDCBT, PBDB-T-2F (PM6), ZZ50 | 1 each (Kamptner) | 0.19–1.7 µm |
-| **Inorganic bulk windows:** NaCl, KCl, CsI, CsBr, CaF2, BaF2, ZnSe, ZnS, sapphire (e + o ray), fused silica, YAG, GaAs, Si, MgO | 1 each (Querry, Kaiser, Franta, Synowicki) | 0.02–400 µm |
+| **Inorganic bulk windows:** NaCl, KCl, CsI, CsBr, CaF2, BaF2, MgF2, ZnSe, ZnS, sapphire (e + o ray), fused silica, YAG, GaAs, Si, MgO | 1 each (Querry, Kaiser, Franta, Synowicki) | 0.02–400 µm |
 | **Bulk semiconductors:** Ge, InSb, InAs, GaSb, InP, GaP, AlSb | 1 each (Amotchkina, Adachi) | 0.2–12.4 µm |
 | **Layered chalcogenide (far IR / THz):** GaSe (e + o ray) | 1 each (Chen) | 3–1500 µm |
+| **Chalcogenide glasses (mid IR):** As2S3 | 1 (Synowicki) | 0.13–33 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
 inorganic windows are the classic IR-window bulk crystals and glasses (not polymers): measured complex index
 of the solid itself, tagged *inorganic window* — no pigments, fillers or UV stabilisers to speak of. Sapphire
 uses the e-ray and o-ray Querry files; the database's plain Al2O3/Querry entry is an oxidised aluminium
-mirror, not sapphire. The alkali halides (NaCl, KCl, CsI, CsBr) and fluoride crystals (BaF2, CaF2) complete
+mirror, not sapphire. The alkali halides (NaCl, KCl, CsI, CsBr) and fluoride crystals (BaF2, CaF2, MgF2) complete
 the classic IR-window family — KCl and CsBr are hygroscopic, so use them in dry rooms. GaSe is the layered
-far-IR/THz chalcogenide: transparent 3–15 µm, with a phonon resonance around 42–46 µm. The bulk
+far-IR/THz chalcogenide: transparent 3–15 µm, with a phonon resonance around 42–46 µm. As2S3 is the workhorse
+mid-IR chalcogenide glass (transparent ~0.5–23 µm). The bulk
 semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
 below the band edge (visible and most of the NIR) and transparent across the mid/far-IR. Ge and the III-V

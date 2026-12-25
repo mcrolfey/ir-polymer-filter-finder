@@ -84,6 +84,10 @@ DATASETS = [
     ("CaF2_Kaiser.yml", "main/CaF2/nk/Kaiser.yml"),
     ("GaSe-e_Chen.yml", "main/GaSe/nk/Chen-nk-e.yml"),
     ("GaSe-o_Chen.yml", "main/GaSe/nk/Chen-nk-o.yml"),
+    # Chalcogenide glass + fluoride window: As2S3 is the workhorse mid-IR chalcogenide glass
+    # (transparent ~0.5-23 um); MgF2 (helenite) is the UV/short-IR fluoride window beside CaF2/BaF2.
+    ("As2S3_Synowicki.yml", "main/As2S3/nk/Synowicki.yml"),
+    ("MgF2_Franta.yml", "main/MgF2/nk/Franta.yml"),
 ]
 
 

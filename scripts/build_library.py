@@ -127,6 +127,13 @@ CATALOGUE = [
      ["inorganic_window"], False),
     ("GASE-O-CHEN", "Gallium selenide (GaSe), o-ray", "chalcogenide", ["GaSe-o_Chen.yml"],
      ["inorganic_window"], False),
+    # Chalcogenide glass + fluoride window: As2S3 is the workhorse mid-IR chalcogenide glass
+    # (transparent ~0.5-23 um); MgF2 (helenite) is the UV/short-IR fluoride window beside CaF2/BaF2.
+    # Not polymers -> neat=False.
+    ("AS2S3-SYNOWICKI", "Arsenic trisulfide (As2S3) chalcogenide glass", "chalcogenide glass",
+      ["As2S3_Synowicki.yml"], ["inorganic_window"], False),
+    ("MGF2-FRANTA", "Magnesium fluoride (MgF2, helenite)", "fluoride crystal",
+      ["MgF2_Franta.yml"], ["inorganic_window"], False),
 ]
 
 
