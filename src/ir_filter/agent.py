@@ -59,6 +59,10 @@ Rules:
 - When the user asks how tolerant a chosen stack is to thickness error (fabrication slip), call
   thickness_robustness: it sweeps +/- delta_frac per layer, re-evaluates, and names the fragile layer and how
   much score it loses at the worst error.
+- When the user asks which thickness design survives fabrication slip (tolerant to thickness error), call
+  robustness_scan: it sweeps the whole thickness grid AND the +/- delta_frac errors per layer for every
+  combination, scoring each by its worst-case score, and returns the designs ranked by robustness -- the
+  most forgiving thicknesses, not just the best nominal ones.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -162,6 +166,11 @@ _ROBUST_PROPS = {
                     "description": "Relative thickness errors (+/-) to sweep per layer, e.g. [0.05, 0.1, 0.2]. "
                     "Omit for the default +/-5%, 10%, 20% sweep"},
 }
+_ROBUST_SCAN_PROPS = _STACK_SCAN_PROPS | {
+    "delta_fracs": {"type": "array", "items": {"type": "number"},
+                    "description": "Relative thickness errors (+/-) to sweep per layer, e.g. [0.05, 0.1, 0.2]. "
+                    "Omit for the default +/-5%, 10%, 20% sweep"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -212,6 +221,12 @@ TOOL_SCHEMAS = [
          "layers by how much score they lose at the worst error. Answers 'how tolerant is this design to "
          "thickness error' (which layer is fragile, how much slack it has).",
          _ROBUST_PROPS, ["polymer_ids", "thicknesses_mm"]),
+    _fn("robustness_scan", "Sweep the whole thickness grid for a chosen stack AND, for every combination, the "
+         "+/- delta_frac errors on every layer, scoring each design by its WORST-case score across all "
+         "perturbations. Returns the top designs ranked by (robust_pass, robust score, nominal score) with the "
+         "worst-case per-band mean T. Answers 'which thicknesses should this stack be to survive fabrication "
+         "slip' -- the most forgiving design, not just the best nominal one.",
+         _ROBUST_SCAN_PROPS, ["polymer_ids"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

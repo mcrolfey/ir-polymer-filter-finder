@@ -76,7 +76,8 @@ def test_tools_are_json_serialisable():
                 tools.inspect_polymer_spectrum("SYN-LP1"),
                 tools.stack_explain(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
                 tools.stack_scan(["SYN-LP1", "SYN-SP1"], **spec),
-                tools.thickness_robustness(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec)):
+                tools.thickness_robustness(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
+                tools.robustness_scan(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -355,3 +356,35 @@ def test_thickness_robustness_error_paths():
     assert "error" in tools.thickness_robustness(["SYN-CLR"], [0.0], pass_bands_um=[[0.8, 1.1]])
     assert "error" in tools.thickness_robustness(["SYN-CLR"], [1.0], pass_bands_um=[[0.8, 1.1]], delta_fracs=[0.0])
     assert "error" in tools.thickness_robustness(["SYN-CLR"], [1.0], pass_bands_um=[[0.8, 1.1]], delta_fracs=[1.5])
+
+
+def test_robustness_scan_ranks_forgiving_design():
+    out = tools.robustness_scan(["SYN-CLR", "SYN-LWIR"],
+                                pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                                thickness_grid_mm=[1.0, 5.0], delta_fracs=[0.05, 0.2], top_k=9)
+    assert "error" not in out
+    assert out["stack"]["combinations_evaluated"] == 4
+    assert out["stack"]["delta_fracs"] == [0.05, 0.2]
+    # SYN-LWIR at 5 mm stays above the saturation floor even at -20% -> robust; at 1 mm the
+    # down-error flips the stop band -> not robust. Robust designs rank first, thinnest wins ties.
+    top = out["candidates"][0]
+    assert top["robust_pass"] is True
+    assert top["robust"]["score"] == pytest.approx(1.0)
+    assert top["layers"][1]["thickness_mm"] == 5.0  # the robust design uses thick SYN-LWIR
+    fragile = [c for c in out["candidates"] if c["robust_pass"] is False]
+    assert fragile and fragile[0]["robust"]["score"] < 0.2
+    # every candidate carries nominal + robust worst-case dicts
+    for c in out["candidates"]:
+        assert {"score", "passed_all", "pass_mean_T", "stop_mean_T"} <= set(c["robust"])
+        assert {"score", "passed_all"} <= set(c["nominal"])
+        assert {"polymer_id", "name", "family", "thickness_mm"} <= set(c["layers"][0])
+
+
+def test_robustness_scan_error_paths():
+    assert "error" in tools.robustness_scan([], pass_bands_um=[[0.8, 1.1]])  # empty
+    assert "error" in tools.robustness_scan(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
+    assert "did_you_mean" in tools.robustness_scan(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.robustness_scan(["SYN-CLR"])  # no bands
+    assert "error" in tools.robustness_scan(["SYN-CLR"], thickness_grid_mm=[0.0, 5.0], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.robustness_scan(["SYN-CLR"], pass_bands_um=[[0.8, 1.1]], delta_fracs=[0.0])
+    assert "error" in tools.robustness_scan(["SYN-CLR"], pass_bands_um=[[0.8, 1.1]], delta_fracs=[1.5])

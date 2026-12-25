@@ -13,7 +13,7 @@ INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
 thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> stack_scan to sweep a stack's thickness grid and pick the best combination
--> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> absorption_scan to map where that material
+-> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> absorption_scan to map where that material
 transmits vs absorbs -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
@@ -151,6 +151,23 @@ def thickness_robustness(polymer_ids: list[str], thicknesses_mm: list[float],
     return tools.thickness_robustness(polymer_ids, thicknesses_mm, pass_bands_um, stop_bands_um,
                                       min_pass_T, max_stop_T, sensor, light_source, spectral_weighting,
                                       delta_fracs)
+
+
+@mcp.tool()
+def robustness_scan(polymer_ids: list[str], pass_bands_um: list[list[float]] | None = None,
+        stop_bands_um: list[list[float]] | None = None, min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+        sensor: str | None = None, light_source: str | None = None, spectral_weighting: bool = True,
+        thickness_grid_mm: list[float] | None = None, delta_fracs: list[float] | None = None,
+        top_k: int = 5) -> dict:
+    """Sweep the whole thickness grid for a chosen stack AND, for every combination, the +/- delta_frac
+    errors on every layer, scoring each design by its WORST-case score across all perturbations. Give exact
+    ids (from find_polymers or a screening result), an optional thickness grid, optional delta_fracs, and at
+    least one band (pass or stop). Returns the top designs ranked by (robust_pass, robust score, nominal
+    score) with the worst-case per-band mean T. Answers "which thicknesses should this stack be to survive
+    fabrication slip" -- the most forgiving design, not just the best nominal one."""
+    return tools.robustness_scan(polymer_ids, pass_bands_um, stop_bands_um, min_pass_T, max_stop_T,
+                                 sensor, light_source, spectral_weighting, thickness_grid_mm,
+                                 delta_fracs, top_k)
 
 
 def main() -> None:

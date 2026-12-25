@@ -742,6 +742,109 @@ def thickness_robustness(polymer_ids: list[str], thicknesses_mm: list[float],
                             "irrelevant (e.g. a clear layer whose absorption is negligible).")}
 
 
+def robustness_scan(polymer_ids: list[str],
+                    pass_bands_um: list[list[float]] | None = None,
+                    stop_bands_um: list[list[float]] | None = None,
+                    min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                    sensor: str | None = None, light_source: str | None = None,
+                    spectral_weighting: bool = True,
+                    thickness_grid_mm: list[float] | None = None,
+                    delta_fracs: list[float] | None = None, top_k: int = 5) -> dict:
+    """Which thickness design tolerates thickness error best?
+
+    stack_scan picks the best nominal thickness; thickness_robustness checks ONE fixed stack for
+    error tolerance. This bridges the two: it sweeps the whole thickness grid (Cartesian product)
+    AND, for every combination, the +/- delta_frac errors on every layer, scoring each design by its
+    WORST-case score across all perturbations (nominal included). The most robust design stays
+    closest to spec even when layers are off. Answers "which thicknesses should this stack be to
+    survive fabrication slip".
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    grid = sorted({float(d) for d in (thickness_grid_mm if thickness_grid_mm else DEFAULT_STACK_GRID)})
+    if not grid or any(d <= 0 for d in grid):
+        return {"error": "thickness_grid_mm must be a non-empty list of thicknesses (mm)"}
+    fracs = sorted({float(f) for f in (delta_fracs if delta_fracs else DEFAULT_ROBUST_FRACS)})
+    if not fracs or any(f <= 0 or f >= 1 for f in fracs):
+        return {"error": "delta_fracs must be relative errors in (0, 1), e.g. [0.05, 0.1]"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, grid,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+
+    def evaluate(ds):
+        trs = [sheet_transmission(s, d) for s, d in zip(specs, ds)]
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+        return _evaluate(tr, spec, specs, list(ds))
+
+    def point(r):
+        bands = [{"kind": b.kind, "mean_T": b.mean_T, "passed": b.passed} for b in r.bands]
+        pass_T = [b["mean_T"] for b in bands if b["kind"] == "pass" and b["mean_T"] is not None]
+        stop_T = [b["mean_T"] for b in bands if b["kind"] == "stop" and b["mean_T"] is not None]
+        return {"score": r.score, "passed_all": r.passed_all,
+                "pass_mean_T": min(pass_T) if pass_T else None,   # worst case: the weakest pass band
+                "stop_mean_T": max(stop_T) if stop_T else None}   # worst case: the worst stop band
+
+    candidates = []
+    evaluated = 0
+    for ds in itertools.product(grid, repeat=len(specs)):
+        try:
+            base = evaluate(list(ds))
+        except ValueError:  # no shared wavelength coverage for this combination
+            continue
+        evaluated += 1
+        worst = point(base)
+        robust_pass = base.passed_all
+        # worst-case over every +/- frac error on every layer (nominal included)
+        for i in range(len(specs)):
+            for f in fracs:
+                for sign in (1, -1):
+                    pds = list(ds)
+                    pds[i] = ds[i] * (1 + sign * f)
+                    try:
+                        pt = point(evaluate(pds))
+                    except ValueError:
+                        continue
+                    if pt["score"] < worst["score"]:
+                        worst = pt
+                    robust_pass = robust_pass and pt["passed_all"]
+        candidates.append({"thicknesses_mm": list(ds), "nominal": point(base),
+                           "robust": worst, "robust_pass": robust_pass})
+    # robust designs first, then worst-case score, then nominal score, then the thinner stack
+    candidates.sort(key=lambda c: (c["robust_pass"], c["robust"]["score"], c["nominal"]["score"],
+                                   -sum(c["thicknesses_mm"])), reverse=True)
+
+    def compact(c):
+        return {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family, "thickness_mm": d}
+                           for s, d in zip(specs, c["thicknesses_mm"])],
+                "nominal": c["nominal"], "robust": c["robust"], "robust_pass": c["robust_pass"]}
+
+    return {"stack": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family}
+                                  for s in specs],
+                      "thickness_grid_mm": grid, "delta_fracs": fracs,
+                      "combinations_evaluated": evaluated, "top_k": top_k},
+            "candidates": [compact(c) for c in candidates[:max(1, top_k)]],
+            "how_to_read": ("candidates are ranked by (robust_pass, robust score, nominal score, then thinner "
+                            "stack). Each candidate is one thickness combination: layers give the per-layer "
+                            "thickness, nominal the score/pass flags at the exact thickness, robust the WORST-case "
+                            "score/pass flags and worst per-band mean T across every +/-delta_frac error on every "
+                            "layer. robust_pass: the design passes even at its worst thickness error. So two "
+                            "designs can both pass nominally, but the one with the higher robust score / robust_pass "
+                            "is the one that survives fabrication slip. This is the manufacturing complement: "
+                            "stack_scan picks the best nominal thickness, thickness_robustness checks one fixed "
+                            "stack, this picks the thickness design that tolerates error best.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -756,6 +859,7 @@ TOOLS = {
     "stack_explain": stack_explain,
     "stack_scan": stack_scan,
     "thickness_robustness": thickness_robustness,
+    "robustness_scan": robustness_scan,
 }
 
 

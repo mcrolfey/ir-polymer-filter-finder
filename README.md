@@ -211,6 +211,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `stack_explain` | Explain a specific stack layer by layer: each layer's per-band mean T and headroom below its reflection floor, the stack result, and the bottleneck per band (which layer drags the stack down) |
 | `stack_scan` | Sweep thickness combinations for a chosen stack: top candidates ranked by score with per-band mean T and pass flags (which thicknesses should this stack be) |
 | `thickness_robustness` | Sweep +/- relative thickness errors per layer and re-evaluate: score/pass flags per error, most fragile layer ranked (how tolerant is this design) |
+| `robustness_scan` | Sweep the whole thickness grid AND +/- errors per layer for every combination: designs ranked by worst-case (robust) score (which thicknesses survive fabrication slip) |
 
 **Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
 *"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
@@ -444,6 +445,7 @@ at http://127.0.0.1:8000/docs.
 | `POST` | `/api/stack_explain` | Explain a specific stack layer by layer: per-layer mean T and floor, stack result, bottleneck per band |
 | `POST` | `/api/stack_scan` | Sweep stack thickness combinations: top candidates ranked by score with per-band mean T and pass flags |
 | `POST` | `/api/thickness_robustness` | Sweep +/- thickness errors per layer: score/pass flags per error, most fragile layer ranked |
+| `POST` | `/api/robustness_scan` | Sweep the thickness grid + +/- errors per layer: designs ranked by worst-case (robust) score |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
 | `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
 | `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |
