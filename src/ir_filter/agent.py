@@ -68,6 +68,10 @@ Rules:
   grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
   thicknesses, the final score and per-band results plus the optimisation trace. Use it to drive the score up,
   then robustness_scan to check the design survives fabrication slip.
+- When the user asks where a STACK transmits and absorbs (or wants to see the design's pass/stop layout), call
+  stack_absorption_scan: it maps the stack's transmission into contiguous transparent windows and absorption
+  bands (range, centre, mean and min T each) at the given layer thicknesses -- the stack-level complement of
+  absorption_scan (one material) and stack_explain (per-band mean T / bottleneck).
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -183,6 +187,15 @@ _STACK_OPT_PROPS = _STACK_SCAN_PROPS | {
     "max_passes": {"type": "integer",
                    "description": "Max coordinate-ascent passes over the grid. Default 8"},
 }
+_STACK_ABS_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "Stack layers in order, exact ids from find_polymers or a screening result"},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                       "description": "One thickness (mm) per layer, same order as polymer_ids"},
+    "t_threshold": {"type": "number", "description": "T separating absorption bands (below) from transparent "
+                     "windows (above). Default 0.5"},
+    "n_features": {"type": "integer", "description": "Max windows/bands to report per list. Default 5"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -246,6 +259,12 @@ TOOL_SCHEMAS = [
          "thickness, to what score). Answers 'what is the best thickness for THIS stack' -- the active "
          "maximiser, not a grid sample.",
          _STACK_OPT_PROPS, ["polymer_ids"]),
+    _fn("stack_absorption_scan", "Coarse map of where a STACK transmits and absorbs, at the given layer "
+         "thicknesses: contiguous transparent windows (T >= threshold) and absorption bands (T < threshold), "
+         "each with range, centre, mean and min T, plus the widest usable window. Answers 'where does this "
+         "stack act as a filter -- where does it pass and where does it block' -- the stack-level complement "
+         "of absorption_scan (one material) and stack_explain (per-band mean T / bottleneck).",
+         _STACK_ABS_PROPS, ["polymer_ids", "thicknesses_mm"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

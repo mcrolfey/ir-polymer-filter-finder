@@ -78,7 +78,8 @@ def test_tools_are_json_serialisable():
                 tools.stack_scan(["SYN-LP1", "SYN-SP1"], **spec),
                 tools.thickness_robustness(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
                 tools.robustness_scan(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec),
-                tools.stack_optimize(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec)):
+                tools.stack_optimize(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec),
+                tools.stack_absorption_scan(["SYN-LP1", "SYN-SP1"], [1.0, 1.0])):
         json.dumps(out, allow_nan=False)
 
 
@@ -432,3 +433,26 @@ def test_stack_optimize_error_paths():
                                            start_thicknesses_mm=[1.0])  # wrong length
     assert "error" in tools.stack_optimize(["SYN-CLR"], pass_bands_um=[[0.8, 1.1]],
                                            start_thicknesses_mm=[0.0])  # non-positive
+
+
+def test_stack_absorption_scan_maps_stack_windows():
+    out = tools.stack_absorption_scan(["SYN-CLR", "SYN-LWIR"], [1.0, 1.0], t_threshold=0.5)
+    assert "error" not in out
+    assert out["confidence"] == "calibrated_transmission"
+    # SYN-LWIR blocks 3.4-3.5 um -> the stack map must show an absorption band overlapping it
+    blocking = [b for b in out["absorption_bands"] if b["low_um"] <= 3.5 and b["high_um"] >= 3.4]
+    assert blocking, "no absorption band covering the SYN-LWIR 3.4-3.5 um stop"
+    assert blocking[0]["mean_T"] < 0.5
+    # the stack transmits outside the stop band -> transparent windows exist
+    assert out["transparent_windows"]
+    assert out["stack"]["layers"][0]["polymer_id"] == "SYN-CLR"
+    assert out["stack"]["layers"][1]["thickness_mm"] == 1.0
+    assert out["stack"]["t_threshold"] == 0.5
+
+
+def test_stack_absorption_scan_error_paths():
+    assert "error" in tools.stack_absorption_scan([], [1.0])  # empty
+    assert "error" in tools.stack_absorption_scan(["NOT-A-MATERIAL"], [1.0])
+    assert "did_you_mean" in tools.stack_absorption_scan(["NOT-A-MATERIAL"], [1.0])
+    assert "error" in tools.stack_absorption_scan(["SYN-CLR", "SYN-LWIR"], [1.0])  # wrong length
+    assert "error" in tools.stack_absorption_scan(["SYN-CLR"], [0.0])  # non-positive

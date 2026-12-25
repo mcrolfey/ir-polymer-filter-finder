@@ -162,6 +162,14 @@ class StackOptimizeIn(BaseModel):
     top_k: int = 5
 
 
+class StackAbsorptionScanIn(BaseModel):
+    """Same flat arguments the stack_absorption_scan tool takes, for the UI / scripts."""
+    polymer_ids: list[str]
+    thicknesses_mm: list[float]
+    t_threshold: float = 0.5
+    n_features: int = 5
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -370,6 +378,13 @@ def stack_optimize(body: StackOptimizeIn):
                   body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
                   body.spectral_weighting, body.thickness_grid_mm, body.start_thicknesses_mm,
                   body.max_passes, body.top_k)
+
+
+@app.post("/api/stack_absorption_scan")
+def stack_absorption_scan(body: StackAbsorptionScanIn):
+    """Coarse map of where a STACK transmits and absorbs: transparent windows and absorption bands (range, centre, mean and min T) at the given layer thicknesses."""
+    return _guard(tools.stack_absorption_scan, body.polymer_ids, body.thicknesses_mm,
+                  body.t_threshold, body.n_features)
 
 
 @app.post("/chat")

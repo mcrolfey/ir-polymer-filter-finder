@@ -959,6 +959,81 @@ def stack_optimize(polymer_ids: list[str],
                             "check the design survives fabrication slip.")}
 
 
+def stack_absorption_scan(polymer_ids: list[str], thicknesses_mm: list[float],
+                          t_threshold: float = 0.5, n_features: int = 5) -> dict:
+    """Coarse map of where a STACK transmits and absorbs, at the given layer thicknesses.
+
+    absorption_scan maps ONE material; stack_explain reports per-band mean T and the bottleneck.
+    This maps the whole stack's transmission into contiguous transparent windows (T >= t_threshold)
+    and absorption bands (T < t_threshold), each with its range, centre, mean and min T. Answers
+    "where does this stack act as a filter -- where does it pass and where does it block", and
+    complements stack_scan / stack_optimize (which optimise thickness) by showing the resulting
+    pass/stop layout of the design. Incoherent multi-layer Fresnel, so there is no single
+    reflection floor; the practical ceiling is the stack's own max T.
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    if len(thicknesses_mm) != len(polymer_ids):
+        return {"error": "thicknesses_mm must match polymer_ids length"}
+    if any(d <= 0 for d in thicknesses_mm):
+        return {"error": "thicknesses_mm must be positive thicknesses (mm)"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    trs = [sheet_transmission(s, d) for s, d in zip(specs, thicknesses_mm)]
+    try:
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+    except ValueError as e:  # no shared wavelength coverage for this stack
+        return {"error": str(e)}
+    wl, T = tr.wavelength_um, tr.T
+
+    def runs(mask):
+        """Index ranges of consecutive True points, at least 2 points long."""
+        out, start = [], None
+        for i, m in enumerate(mask):
+            if m and start is None:
+                start = i
+            elif not m and start is not None:
+                if i - start >= 2:
+                    out.append((start, i - 1))
+                start = None
+        if start is not None and len(wl) - start >= 2:
+            out.append((start, len(wl) - 1))
+        return out
+
+    def feature(lo: int, hi: int) -> dict:
+        seg = T[lo:hi + 1]
+        return {"low_um": round(float(wl[lo]), 3), "high_um": round(float(wl[hi]), 3),
+                "center_um": round(float(wl[(lo + hi) // 2]), 3),
+                "mean_T": round(float(np.mean(seg)), 4), "min_T": round(float(np.min(seg)), 4)}
+
+    windows = sorted((feature(a, b) for a, b in runs(T >= t_threshold)),
+                     key=lambda d: d["mean_T"], reverse=True)[:n_features]
+    bands = sorted((feature(a, b) for a, b in runs(T < t_threshold)),
+                   key=lambda d: d["mean_T"])[:n_features]
+    widest = max((feature(a, b) for a, b in runs(T >= t_threshold)),
+                 key=lambda d: d["high_um"] - d["low_um"], default=None)
+    return {"stack": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                                  "thickness_mm": d}
+                                 for s, d in zip(specs, thicknesses_mm)],
+                      "t_threshold": t_threshold},
+            "confidence": tr.confidence.value,
+            "transparent_windows": windows, "absorption_bands": bands, "widest_window": widest,
+            "how_to_read": ("transparent_windows are contiguous wavelength ranges where the STACK transmits "
+                            ">= t_threshold; absorption_bands are the ranges where it absorbs below it. Each "
+                            "feature gives its range, centre, mean and min T. widest_window is the longest "
+                            "usable range. The stack is incoherent multi-layer Fresnel, so there is no single "
+                            "reflection floor -- the practical ceiling is the stack's own max T. Use "
+                            "stack_explain for per-band mean T / bottleneck and stack_scan / stack_optimize to "
+                            "optimise the layer thicknesses.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -975,6 +1050,7 @@ TOOLS = {
     "thickness_robustness": thickness_robustness,
     "robustness_scan": robustness_scan,
     "stack_optimize": stack_optimize,
+    "stack_absorption_scan": stack_absorption_scan,
 }
 
 
