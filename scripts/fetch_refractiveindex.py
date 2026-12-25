@@ -123,6 +123,16 @@ DATASETS = [
     ("MgAl2O4_Chernova.yml", "main/MgAl2O4/nk/Chernova.yml"),
     ("CsPbBr3_Brennan.yml", "other/perovskite/CsPbBr3/nk/Brennan.yml"),
     ("SodaLime_Kamptner.yml", "glass/misc/soda-lime/nk/Kamptner.yml"),
+    # High-index oxide window + transparent low-index fluoride + perovskite + IV-VI TMD. ZrO2 is the
+    # broad high-index oxide window (transparent 0.24-6.89 um, n~2.5); GeO2 the oxide window
+    # (0.34-2.48 um, n~1.6); SrF2 the transparent low-index fluoride (n~1.37, low reflection);
+    # MAPbCl3 the methylammonium lead chloride perovskite (0.43-2.5 um); HfSe2 the IV-VI
+    # transition-metal dichalcogenide (0.36-1.0 um, n~4.1). Not polymers -> neat=False.
+    ("ZrO2_Synowicki.yml", "main/ZrO2/nk/Synowicki.yml"),
+    ("GeO2_Nunley.yml", "main/GeO2/nk/Nunley.yml"),
+    ("SrF2_Kaiser.yml", "main/SrF2/nk/Kaiser.yml"),
+    ("MAPbCl3_Brennan.yml", "other/perovskite/CH3NH3PbCl3/nk/Brennan.yml"),
+    ("HfSe2_Zotev-e.yml", "main/HfSe2/nk/Zotev-e.yml"),
 ]
 
 

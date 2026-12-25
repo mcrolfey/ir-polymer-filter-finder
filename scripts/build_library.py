@@ -183,6 +183,21 @@ CATALOGUE = [
        ["CsPbBr3_Brennan.yml"], ["inorganic_window"], False),
     ("SODALIME-KAMPTNER", "Soda-lime window glass", "glass",
        ["SodaLime_Kamptner.yml"], ["inorganic_window"], False),
+    # High-index oxide window + transparent low-index fluoride + perovskite + IV-VI TMD. ZrO2 is the
+    # broad high-index oxide window (0.24-6.89 um, n~2.5); GeO2 the oxide window (0.34-2.48 um, n~1.6);
+    # SrF2 the transparent low-index fluoride (n~1.37); MAPbCl3 the methylammonium lead chloride
+    # perovskite (0.43-2.5 um); HfSe2 the IV-VI transition-metal dichalcogenide (0.36-1.0 um, n~4.1).
+    # Not polymers -> neat=False.
+    ("ZRO2-SYNOWICKI", "Zirconium oxide (ZrO2)", "oxide crystal",
+        ["ZrO2_Synowicki.yml"], ["inorganic_window"], False),
+    ("GEO2-NUNLEY", "Germanium dioxide (GeO2)", "oxide crystal",
+        ["GeO2_Nunley.yml"], ["inorganic_window"], False),
+    ("SRF2-KAISER", "Strontium fluoride (SrF2)", "fluoride crystal",
+        ["SrF2_Kaiser.yml"], ["inorganic_window"], False),
+    ("MAPBCL3-BRENNAN", "Methylammonium lead chloride perovskite (CH3NH3PbCl3, MAPbCl3)",
+        "halide perovskite", ["MAPbCl3_Brennan.yml"], ["inorganic_window"], False),
+    ("HFSE2-ZOTEV-E", "Hafnium diselenide (HfSe2)", "IV-VI semiconductor",
+        ["HfSe2_Zotev-e.yml"], ["inorganic_window"], False),
 ]
 
 

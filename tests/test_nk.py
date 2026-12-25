@@ -99,10 +99,11 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "HFO2-FRANTA", "TA2O5-FRANTA-2025", "NB2O5-FRANTA", "GDF3-FRANTA", "CDS-TREHARNE",
                 "SNSS2-ERMOLAEV", "SNSE-GUO-ALPHA", "SCALMGO4-STEFANIUK", "LAALO3-CHERNOVA",
                 "BIFE03-KUMAR", "GE2SB2TE5-FRANTZ-AMORPH", "TB3GA5O12-FRANTA", "MGAL2O4-CHERNOVA",
-                "CSPBBR3-BRENNAN", "SODALIME-KAMPTNER"]
+                "CSPBBR3-BRENNAN", "SODALIME-KAMPTNER",
+                "ZRO2-SYNOWICKI", "GEO2-NUNLEY", "SRF2-KAISER", "MAPBCL3-BRENNAN", "HFSE2-ZOTEV-E"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 78  # 33 polymers + 12 bulk windows + 7 semis + 26 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 83  # 33 polymers + 12 bulk windows + 7 semis + 31 IR-window crystals
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
