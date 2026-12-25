@@ -82,6 +82,14 @@ class ScanIn(BaseModel):
     thicknesses_mm: list[float] | None = None
 
 
+class AbsScanIn(BaseModel):
+    """Same flat arguments the absorption_scan tool takes, for the UI / scripts."""
+    polymer_id: str
+    thickness_mm: float = 1.0
+    t_threshold: float = 0.5
+    n_features: int = 5
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -243,6 +251,12 @@ def thickness_scan(body: ScanIn):
     return _guard(tools.thickness_scan, body.polymer_id, body.pass_bands_um, body.stop_bands_um,
                   body.min_pass_T, body.max_stop_T, body.sensor, body.thicknesses_mm,
                   body.light_source, body.spectral_weighting)
+
+
+@app.post("/api/absorption_scan")
+def absorption_scan(body: AbsScanIn):
+    """Map where one material transmits (transparent windows) and absorbs (bands) at one thickness."""
+    return _guard(tools.absorption_scan, body.polymer_id, body.thickness_mm, body.t_threshold, body.n_features)
 
 
 @app.post("/chat")

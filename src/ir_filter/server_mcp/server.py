@@ -12,7 +12,7 @@ from .. import tools
 INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals/glasses and bulk semiconductors. All numbers must come from these tools.
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
-thickness -> inspect_polymer_spectrum for details.
+thickness -> absorption_scan to map where that material transmits vs absorbs -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
@@ -96,6 +96,16 @@ def thickness_scan(polymer_id: str, pass_bands_um: list[list[float]] | None = No
     at least one band (pass or stop); thicknesses_mm defaults to a 0.05-3 mm sweep."""
     return tools.thickness_scan(polymer_id, pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
                                 thicknesses_mm, light_source, spectral_weighting)
+
+
+@mcp.tool()
+def absorption_scan(polymer_id: str, thickness_mm: float = 1.0, t_threshold: float = 0.5,
+                    n_features: int = 5) -> dict:
+    """Coarse map of where ONE material transmits and where it absorbs, at one thickness. Returns contiguous
+    transparent windows (T >= t_threshold) and absorption bands (T < t_threshold), each with range, centre and
+    mean T, plus the reflection floor (1-R)^2 -- the ceiling any sheet of it reaches. Answers "where can I use
+    this material as a window" and "what does it absorb". Give an exact id from find_polymers."""
+    return tools.absorption_scan(polymer_id, thickness_mm, t_threshold, n_features)
 
 
 def main() -> None:

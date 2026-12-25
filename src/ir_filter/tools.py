@@ -426,6 +426,67 @@ def thickness_scan(polymer_id: str, pass_bands_um: list[list[float]] | None = No
                             "(passed_all, score, thickness).")}
 
 
+def absorption_scan(polymer_id: str, thickness_mm: float = 1.0,
+                    t_threshold: float = 0.5, n_features: int = 5) -> dict:
+    """Coarse map of where a material transmits and where it absorbs, at one thickness.
+
+    Splits the coverage into contiguous transparent windows (T >= t_threshold) and absorption
+    bands (T < t_threshold), reporting each feature's range, centre and mean T, plus the
+    material's reflection floor (the ceiling any sheet of it reaches). Answers "where can I use
+    this material as a window" and "what does it absorb" -- complements inspect_polymer_spectrum
+    (peak points) and compare_materials (spec-band margins). Ranking-only proxies (ATR / unknown
+    thickness) get reflection_floor = None: their T is relative, so a floor would be meaningless.
+    """
+    lib = get_library()
+    try:
+        s = lib.get(polymer_id)
+    except KeyError:
+        guess = find_polymers(re.sub(r"[-_]", " ", polymer_id).split()[0] if polymer_id else "")["polymers"][:8]
+        return {"error": f"Unknown polymer_id {polymer_id!r}. Use an exact id from a tool result or find_polymers.",
+                "did_you_mean": [g["polymer_id"] for g in guess]}
+    tr = sheet_transmission(s, thickness_mm)
+    wl, T = tr.wavelength_um, tr.T
+    floor = round((1.0 - fresnel_R(s.refractive_index)) ** 2, 4) if s.calibrated else None
+
+    def runs(mask: np.ndarray) -> list[tuple[int, int]]:
+        """Index ranges of consecutive True points, at least 2 points long."""
+        out, start = [], None
+        for i, m in enumerate(mask):
+            if m and start is None:
+                start = i
+            elif not m and start is not None:
+                if i - start >= 2:
+                    out.append((start, i - 1))
+                start = None
+        if start is not None and len(wl) - start >= 2:
+            out.append((start, len(wl) - 1))
+        return out
+
+    def feature(lo: int, hi: int) -> dict:
+        seg = T[lo:hi + 1]
+        return {"low_um": round(float(wl[lo]), 3), "high_um": round(float(wl[hi]), 3),
+                "center_um": round(float(wl[(lo + hi) // 2]), 3),
+                "mean_T": round(float(np.mean(seg)), 4), "min_T": round(float(np.min(seg)), 4)}
+
+    windows = sorted((feature(a, b) for a, b in runs(T >= t_threshold)),
+                     key=lambda d: d["mean_T"], reverse=True)[:n_features]
+    bands = sorted((feature(a, b) for a, b in runs(T < t_threshold)),
+                   key=lambda d: d["mean_T"])[:n_features]
+    widest = max((feature(a, b) for a, b in runs(T >= t_threshold)),
+                 key=lambda d: d["high_um"] - d["low_um"], default=None)
+    return {"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+            "thickness_mm": thickness_mm, "t_threshold": t_threshold,
+            "reflection_floor": floor,
+            "floor_note": (None if floor is not None else
+                          "ranking-only proxy (unknown thickness): T is relative, no real floor"),
+            "transparent_windows": windows, "absorption_bands": bands, "widest_window": widest,
+            "how_to_read": ("transparent_windows are contiguous wavelength ranges where a sheet of this "
+                            "thickness transmits >= t_threshold; absorption_bands are the ranges where it "
+                            "absorbs below it. reflection_floor = (1-R)^2 is the ceiling any sheet of this "
+                            "material reaches (absorption only lowers T below it). widest_window is the "
+                            "longest usable range. Ranking-only proxies have no real floor.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -436,6 +497,7 @@ TOOLS = {
     "inspect_polymer_spectrum": inspect_polymer_spectrum,
     "compare_materials": compare_materials,
     "thickness_scan": thickness_scan,
+    "absorption_scan": absorption_scan,
 }
 
 

@@ -46,6 +46,9 @@ Rules:
   thickness_scan: it sweeps a thickness range for one material and reports, per thickness, the per-band mean T,
   meets-spec, score and headroom below the reflection floor, so you can say whether the material is
   reflection-limited (thicker cannot help) or absorption-limited (thinner passes more, thicker blocks more).
+- When the user asks what a material absorbs or where it can be used as a window, call absorption_scan:
+  it maps contiguous transparent windows (T >= threshold) and absorption bands (T < threshold) at one
+  thickness, each with range, centre and mean T, plus the reflection floor (the ceiling any sheet reaches).
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -94,6 +97,14 @@ _SCAN_PROPS = {
                      "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
     "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
 }
+_ABS_PROPS = {
+    "polymer_id": {"type": "string",
+                   "description": "Exact polymer_id to map, from find_polymers or a screening result"},
+    "thickness_mm": {"type": "number", "description": "Sheet thickness (mm) to map. Default 1.0"},
+    "t_threshold": {"type": "number", "description": "T separating absorption bands (below) from transparent "
+                     "windows (above). Default 0.5"},
+    "n_features": {"type": "integer", "description": "Max windows/bands to report per list. Default 5"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -125,6 +136,11 @@ TOOL_SCHEMAS = [
          "mean T, meets-spec, score and the headroom below the reflection floor (1-R)^2: answers 'which thickness "
          "works' for a chosen material (reflection-limited vs absorption-limited across thickness).",
         _SCAN_PROPS, ["polymer_id"]),
+    _fn("absorption_scan", "Coarse map of where ONE material transmits and where it absorbs, at one thickness: "
+         "contiguous transparent windows (T >= threshold) and absorption bands (T < threshold), each with range, "
+         "centre and mean T, plus the reflection floor. Answers 'where can I use this material as a window' and "
+         "'what does it absorb'.",
+        _ABS_PROPS, ["polymer_id"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

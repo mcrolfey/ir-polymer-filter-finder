@@ -220,3 +220,35 @@ def test_thickness_scan_error_paths():
     assert "error" in tools.thickness_scan("NOT-A-MATERIAL", pass_bands_um=[[0.8, 1.1]])
     assert "error" in tools.thickness_scan("SYN-CLR")  # no bands
     assert "error" in tools.thickness_scan("SYN-CLR", pass_bands_um=[[0.8, 1.1]], thicknesses_mm=[0])
+
+
+def test_absorption_scan_maps_windows_and_bands():
+    out = tools.absorption_scan("SYN-LWIR", thickness_mm=1.0)
+    assert "error" not in out
+    # synthetic n = 1.5 -> floor = (1 - 0.04)^2 = 0.9216
+    assert out["reflection_floor"] == pytest.approx(0.9216, abs=1e-3)
+    assert out["polymer_id"] == "SYN-LWIR" and out["thickness_mm"] == 1.0
+    # SYN-LWIR absorbs at 3.45, 6.8 and 13.8 um -> reported as absorption bands
+    centers = [b["center_um"] for b in out["absorption_bands"]]
+    assert any(abs(c - 3.45) < 0.2 for c in centers)
+    assert any(abs(c - 6.8) < 0.2 for c in centers)
+    assert any(abs(c - 13.8) < 0.3 for c in centers)
+    # the rest of the range is transparent, reported as a window
+    assert out["transparent_windows"] and out["widest_window"]
+
+
+def test_absorption_scan_clear_material_has_no_bands():
+    out = tools.absorption_scan("SYN-CLR", thickness_mm=1.0)
+    assert out["absorption_bands"] == []
+    assert out["transparent_windows"]
+    assert out["reflection_floor"] == pytest.approx(0.9216, abs=1e-3)
+
+
+def test_absorption_scan_proxy_has_no_floor():
+    out = tools.absorption_scan("SYN-ATR", thickness_mm=1.0)
+    assert out["reflection_floor"] is None and out["floor_note"]
+
+
+def test_absorption_scan_error_paths():
+    out = tools.absorption_scan("NOT-A-MATERIAL")
+    assert "error" in out and "did_you_mean" in out
