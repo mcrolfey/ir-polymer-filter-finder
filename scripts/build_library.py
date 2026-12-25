@@ -158,6 +158,17 @@ CATALOGUE = [
       ["inorganic_window"], False),
     ("CDS-TREHARNE", "Cadmium sulfide (CdS, amber)", "II-VI semiconductor", ["CdS_Treharne.yml"],
       ["inorganic_window"], False),
+    # IV-VI semiconductor windows + perovskite/spinel oxide windows. Not polymers -> neat=False.
+    ("SNSS2-ERMOLAEV", "Tin(IV) sulfide (SnS2)", "IV-VI semiconductor", ["SNSS2_Ermolaev.yml"],
+      ["inorganic_window"], False),
+    ("SNSE-GUO-ALPHA", "Tin selenide (SnSe)", "IV-VI semiconductor", ["SNSE_Guo-alph.yml"],
+      ["inorganic_window"], False),
+    ("SCALMGO4-STEFANIUK", "Scandium magnesium aluminate (ScAlMgO4)", "oxide crystal",
+      ["SCALMGO4_Stefaniuk-e.yml"], ["inorganic_window"], False),
+    ("LAALO3-CHERNOVA", "Lanthanum aluminate (LaAlO3)", "oxide crystal", ["LAALO3_Chernova.yml"],
+      ["inorganic_window"], False),
+    ("BIFE03-KUMAR", "Bismuth ferrite (BiFeO3)", "oxide crystal", ["BIFE03_Kumar.yml"],
+      ["inorganic_window"], False),
 ]
 
 

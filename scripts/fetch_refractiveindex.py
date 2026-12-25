@@ -104,6 +104,15 @@ DATASETS = [
     ("Nb2O5_Franta.yml", "main/Nb2O5/nk/Franta.yml"),
     ("GdF3_Franta.yml", "main/GdF3/nk/Franta.yml"),
     ("CdS_Treharne.yml", "main/CdS/nk/Treharne.yml"),
+    # IV-VI semiconductor windows + perovskite/spinel oxide windows. SnS2 transmits 0.61-3.3 um
+    # (fills the mid-IR gap between CdTe and the nitrides); SnSe is transparent everywhere
+    # (n~1.5, low reflection); ScAlMgO4 (spinel) and LaAlO3 (perovskite) are high-index oxide
+    # windows; BiFeO3 is the multiferroic oxide. Not polymers -> neat=False.
+    ("SNSS2_Ermolaev.yml", "main/SnS2/nk/Ermolaev.yml"),
+    ("SNSE_Guo-alph.yml", "main/SnSe/nk/Guo-alpha.yml"),
+    ("SCALMGO4_Stefaniuk-e.yml", "main/ScAlMgO4/nk/Stefaniuk-e.yml"),
+    ("LAALO3_Chernova.yml", "main/LaAlO3/nk/Chernova.yml"),
+    ("BIFE03_Kumar.yml", "main/BiFeO3/nk/Kumar.yml"),
 ]
 
 
