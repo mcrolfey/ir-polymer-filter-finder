@@ -5,6 +5,7 @@ carries the polymer IDs and a confidence tier so answers can be checked.
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -571,6 +572,76 @@ def stack_explain(polymer_ids: list[str], thicknesses_mm: list[float],
                             "reflection_floor = None: their T is relative, so a floor is meaningless.")}
 
 
+DEFAULT_STACK_GRID = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0]  # mm thicknesses swept per layer
+
+
+def stack_scan(polymer_ids: list[str],
+               pass_bands_um: list[list[float]] | None = None,
+               stop_bands_um: list[list[float]] | None = None,
+               min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+               sensor: str | None = None, light_source: str | None = None,
+               spectral_weighting: bool = True,
+               thickness_grid_mm: list[float] | None = None, top_k: int = 5) -> dict:
+    """Sweep thickness combinations for a CHOSEN stack and report the best ones.
+
+    thickness_scan sweeps one material; evaluate_stacked_filters discovers which stacks to try;
+    stack_explain explains a fixed stack. This answers "which thicknesses should THIS stack be":
+    every layer is swept over the grid independently, every combination is stacked and evaluated,
+    and the top_k are returned ranked by score with per-band mean T and pass flags. Ties break
+    toward the thinner stack (less absorption loss), matching evaluate_stacked_filters.
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    grid = sorted({float(d) for d in (thickness_grid_mm if thickness_grid_mm else DEFAULT_STACK_GRID)})
+    if not grid or any(d <= 0 for d in grid):
+        return {"error": "thickness_grid_mm must be a non-empty list of thicknesses (mm)"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, grid,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+    candidates = []
+    evaluated = 0
+    for ds in itertools.product(grid, repeat=len(specs)):
+        try:
+            trs = [sheet_transmission(s, d) for s, d in zip(specs, ds)]
+            tr = stack(trs) if len(trs) > 1 else trs[0]
+        except ValueError:  # no shared wavelength coverage for this combination
+            continue
+        evaluated += 1
+        candidates.append(_evaluate(tr, spec, specs, list(ds)))
+    # same ranking as the screeners: pass/fail first, score, then the thinner stack
+    candidates.sort(key=lambda r: (r.passed_all, r.score, -sum(r.thicknesses_mm)), reverse=True)
+
+    def compact(r: CandidateResult) -> dict:
+        return {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family, "thickness_mm": d}
+                           for s, d in zip(specs, r.thicknesses_mm)],
+                "band_results": [{"kind": b.kind, "low_um": b.low_um, "high_um": b.high_um, "coverage": b.coverage,
+                                  "mean_T": b.mean_T, "passed": b.passed, "note": b.note} for b in r.bands],
+                "score": r.score, "passed_all": r.passed_all, "confidence": r.confidence.value}
+
+    return {"stack": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family}
+                                  for s in specs],
+                      "thickness_grid_mm": grid, "combinations_evaluated": evaluated, "top_k": top_k},
+            "candidates": [compact(r) for r in candidates[:max(1, top_k)]],
+            "how_to_read": ("candidates are ranked by (passed_all, score, then thinner stack). Each candidate is "
+                            "one thickness combination of the stack: layers give the per-layer thickness, "
+                            "band_results the per-band mean T / pass flag for that combination, score 0-1, "
+                            "passed_all whether every band passes. thickness_grid_mm is swept for every layer "
+                            "independently, so the grid is the full Cartesian product -- a wide grid covers more, "
+                            "a coarse grid may miss the optimum. Ranking-only layers (proxy confidence) never "
+                            "certify; see stack_explain to find which layer drags a fixed stack down.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -583,6 +654,7 @@ TOOLS = {
     "thickness_scan": thickness_scan,
     "absorption_scan": absorption_scan,
     "stack_explain": stack_explain,
+    "stack_scan": stack_scan,
 }
 
 

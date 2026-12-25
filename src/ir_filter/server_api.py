@@ -103,6 +103,20 @@ class StackExplainIn(BaseModel):
     spectral_weighting: bool = True
 
 
+class StackScanIn(BaseModel):
+    """Same flat arguments the stack_scan tool takes, for the UI / scripts."""
+    polymer_ids: list[str]
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    thickness_grid_mm: list[float] | None = None
+    top_k: int = 5
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -278,6 +292,14 @@ def stack_explain(body: StackExplainIn):
     return _guard(tools.stack_explain, body.polymer_ids, body.thicknesses_mm,
                   body.pass_bands_um, body.stop_bands_um, body.min_pass_T, body.max_stop_T,
                   body.sensor, body.light_source, body.spectral_weighting)
+
+
+@app.post("/api/stack_scan")
+def stack_scan(body: StackScanIn):
+    """Sweep stack thickness combinations: top candidates ranked by score with per-band mean T and pass flags."""
+    return _guard(tools.stack_scan, body.polymer_ids, body.pass_bands_um, body.stop_bands_um,
+                  body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
+                  body.spectral_weighting, body.thickness_grid_mm, body.top_k)
 
 
 @app.post("/chat")

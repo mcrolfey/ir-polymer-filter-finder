@@ -74,7 +74,8 @@ def test_tools_are_json_serialisable():
     spec = dict(pass_bands_um=[[0.85, 1.0]], stop_bands_um=[[0.68, 0.45]], sensor="silicon_no_ir_cut")
     for out in (tools.screen_single_polymers(**spec), tools.evaluate_stacked_filters(**spec, top_k=3),
                 tools.inspect_polymer_spectrum("SYN-LP1"),
-                tools.stack_explain(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec)):
+                tools.stack_explain(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
+                tools.stack_scan(["SYN-LP1", "SYN-SP1"], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -290,3 +291,33 @@ def test_stack_explain_error_paths():
     assert "error" in tools.stack_explain([], [])  # empty
     assert "error" in tools.stack_explain(["SYN-CLR"], [1.0])  # no bands
     assert "error" in tools.stack_explain(["SYN-CLR"], [0.0], pass_bands_um=[[0.8, 1.1]])
+
+
+def test_stack_scan_sweeps_and_ranks():
+    out = tools.stack_scan(["SYN-CLR", "SYN-LWIR"], pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                          thickness_grid_mm=[0.1, 1.0, 10.0])
+    assert "error" not in out
+    assert out["stack"]["combinations_evaluated"] == 9  # 3 x 3 grid
+    assert [l["polymer_id"] for l in out["stack"]["layers"]] == ["SYN-CLR", "SYN-LWIR"]
+    assert len(out["candidates"]) == 5  # default top_k
+    # ranked by (passed_all, score, thinner stack): 0.1 mm SYN-LWIR is too thin to block
+    # 3.4-3.5, so its combos fail; the 1.1 mm (0.1+1.0) combo passes and ranks first
+    top = out["candidates"][0]
+    assert top["passed_all"] and top["score"] == max(c["score"] for c in out["candidates"])
+    assert sum(l["thickness_mm"] for l in top["layers"]) == pytest.approx(1.1, abs=1e-6)
+    assert {"kind", "mean_T", "passed", "note"} <= set(top["band_results"][0])
+    # 0.2 mm combos exist but are ranked below (they fail the stop band)
+    full = tools.stack_scan(["SYN-CLR", "SYN-LWIR"], pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                            thickness_grid_mm=[0.1, 1.0], top_k=9)
+    assert any(not c["passed_all"] for c in full["candidates"])
+    # top_k respected
+    assert len(tools.stack_scan(["SYN-CLR", "SYN-LWIR"], pass_bands_um=[[0.8, 1.1]],
+                                thickness_grid_mm=[0.5, 2.0], top_k=2)["candidates"]) == 2
+
+
+def test_stack_scan_error_paths():
+    assert "error" in tools.stack_scan([], pass_bands_um=[[0.8, 1.1]])  # empty
+    assert "error" in tools.stack_scan(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
+    assert "did_you_mean" in tools.stack_scan(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.stack_scan(["SYN-CLR"])  # no bands
+    assert "error" in tools.stack_scan(["SYN-CLR"], thickness_grid_mm=[0.0, 5.0], pass_bands_um=[[0.8, 1.1]])

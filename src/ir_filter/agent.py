@@ -53,6 +53,9 @@ Rules:
   stack_explain: it reports each layer's single-sheet per-band mean T and headroom below its reflection floor,
   the stack result (mean T, score, pass/fail) and the bottleneck per band -- the layer with the largest deficit
   against that band's requirement -- so you can say which layer drags the stack down.
+- When the user asks which thicknesses a stack should be (or wants to tune one you found), call stack_scan:
+  it sweeps a thickness grid for every layer of the chosen stack, stacks and evaluates every combination, and
+  returns the top candidates ranked by score -- the per-candidate thicknesses, per-band mean T and pass flags.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -123,6 +126,22 @@ _STACK_EXPLAIN_PROPS = {
                      "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
     "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
 }
+_STACK_SCAN_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "Stack layers, exact ids from find_polymers or a screening result"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+    "thickness_grid_mm": {"type": "array", "items": {"type": "number"},
+                         "description": "Thicknesses (mm) to sweep for every layer, e.g. [0.1, 0.5, 1, 2, 5]. "
+                         "Omit for the default 0.1-10 mm sweep"},
+    "top_k": {"type": "integer", "description": "Max candidates to return. Default 5"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -164,6 +183,10 @@ TOOL_SCHEMAS = [
          "the bottleneck per band -- the layer whose deficit against that band's requirement is largest. Answers "
          "'why does THIS stack pass or fail' and 'which layer drags the stack down'.",
          _STACK_EXPLAIN_PROPS, ["polymer_ids", "thicknesses_mm"]),
+    _fn("stack_scan", "Sweep thickness combinations for a CHOSEN stack: every layer is swept over the grid, all "
+         "combinations stacked and evaluated, and the top candidates are returned ranked by score with per-band "
+         "mean T and pass flags. Answers 'which thicknesses should this stack be'.",
+         _STACK_SCAN_PROPS, ["polymer_ids"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

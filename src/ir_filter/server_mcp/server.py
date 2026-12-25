@@ -12,8 +12,8 @@ from .. import tools
 INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals/glasses and bulk semiconductors. All numbers must come from these tools.
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
-thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> absorption_scan to map where that material
-transmits vs absorbs -> inspect_polymer_spectrum for details.
+thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> stack_scan to sweep a stack's thickness grid and pick the best combination
+-> absorption_scan to map where that material transmits vs absorbs -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
@@ -121,6 +121,19 @@ def stack_explain(polymer_ids: list[str], thicknesses_mm: list[float],
     order, and at least one band (pass or stop). Answers "why does THIS stack pass or fail"."""
     return tools.stack_explain(polymer_ids, thicknesses_mm, pass_bands_um, stop_bands_um, min_pass_T,
                                max_stop_T, sensor, light_source, spectral_weighting)
+
+
+@mcp.tool()
+def stack_scan(polymer_ids: list[str], pass_bands_um: list[list[float]] | None = None,
+        stop_bands_um: list[list[float]] | None = None, min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+        sensor: str | None = None, light_source: str | None = None, spectral_weighting: bool = True,
+        thickness_grid_mm: list[float] | None = None, top_k: int = 5) -> dict:
+    """Sweep thickness combinations for a CHOSEN stack: every layer is swept over the grid, all combinations
+    are stacked and evaluated, and the top candidates are returned ranked by score with per-band mean T and
+    pass flags. Give exact ids (from find_polymers or a screening result), an optional thickness grid, and at
+    least one band (pass or stop). Answers "which thicknesses should this stack be"."""
+    return tools.stack_scan(polymer_ids, pass_bands_um, stop_bands_um, min_pass_T, max_stop_T,
+                            sensor, light_source, spectral_weighting, thickness_grid_mm, top_k)
 
 
 def main() -> None:
