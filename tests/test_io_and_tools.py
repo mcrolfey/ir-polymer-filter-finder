@@ -75,7 +75,8 @@ def test_tools_are_json_serialisable():
     for out in (tools.screen_single_polymers(**spec), tools.evaluate_stacked_filters(**spec, top_k=3),
                 tools.inspect_polymer_spectrum("SYN-LP1"),
                 tools.stack_explain(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
-                tools.stack_scan(["SYN-LP1", "SYN-SP1"], **spec)):
+                tools.stack_scan(["SYN-LP1", "SYN-SP1"], **spec),
+                tools.thickness_robustness(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -321,3 +322,36 @@ def test_stack_scan_error_paths():
     assert "did_you_mean" in tools.stack_scan(["NOT-A-MATERIAL"], pass_bands_um=[[0.8, 1.1]])
     assert "error" in tools.stack_scan(["SYN-CLR"])  # no bands
     assert "error" in tools.stack_scan(["SYN-CLR"], thickness_grid_mm=[0.0, 5.0], pass_bands_um=[[0.8, 1.1]])
+
+
+def test_thickness_robustness_ranks_fragile_layer():
+    out = tools.thickness_robustness(["SYN-CLR", "SYN-LWIR"], [1.0, 1.0],
+                                     pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                                     delta_fracs=[0.05, 0.2, 0.5])
+    assert "error" not in out
+    assert [l["polymer_id"] for l in out["layers"]] == ["SYN-LWIR", "SYN-CLR"]  # max_drop descending
+    lwir, clr = out["layers"][0], out["layers"][1]
+    # SYN-LWIR below its 1.0 mm reference gauge hits the saturation path (T unknown ->
+    # pessimistic 1.0 in the stop band), so thinner layers break 3.4-3.5; SYN-CLR never flips
+    assert lwir["passes_at_all_errors"] is False
+    assert lwir["max_drop"] > 0.5
+    assert clr["passes_at_all_errors"] is True and clr["max_drop"] == 0.0
+    assert out["most_sensitive"]["polymer_id"] == "SYN-LWIR"
+    assert out["most_sensitive"]["worst_frac"] == 0.5 and out["most_sensitive"]["worst_direction"] == "down"
+    assert out["robust_layers"] == ["SYN-CLR"]
+    worst = next(s for s in lwir["sweeps"] if s["frac"] == 0.5 and s["direction"] == "down")
+    assert worst["stop_mean_T"] == pytest.approx(0.826, abs=1e-3)
+    assert worst["score"] == pytest.approx(0.11, abs=1e-2)
+    assert {"frac", "direction", "thickness_mm", "score", "passed_all", "pass_mean_T", "stop_mean_T"} <= set(lwir["sweeps"][0])
+    assert out["stack"]["nominal"]["passed_all"] and out["stack"]["nominal"]["score"] == 1.0
+
+
+def test_thickness_robustness_error_paths():
+    assert "error" in tools.thickness_robustness([], [1.0], pass_bands_um=[[0.8, 1.1]])  # empty
+    assert "error" in tools.thickness_robustness(["SYN-CLR", "SYN-LWIR"], [1.0])  # length mismatch
+    assert "error" in tools.thickness_robustness(["NOT-A-MATERIAL"], [1.0], pass_bands_um=[[0.8, 1.1]])
+    assert "did_you_mean" in tools.thickness_robustness(["NOT-A-MATERIAL"], [1.0], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.thickness_robustness(["SYN-CLR"], [1.0])  # no bands
+    assert "error" in tools.thickness_robustness(["SYN-CLR"], [0.0], pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.thickness_robustness(["SYN-CLR"], [1.0], pass_bands_um=[[0.8, 1.1]], delta_fracs=[0.0])
+    assert "error" in tools.thickness_robustness(["SYN-CLR"], [1.0], pass_bands_um=[[0.8, 1.1]], delta_fracs=[1.5])

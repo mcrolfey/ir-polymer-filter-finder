@@ -56,6 +56,9 @@ Rules:
 - When the user asks which thicknesses a stack should be (or wants to tune one you found), call stack_scan:
   it sweeps a thickness grid for every layer of the chosen stack, stacks and evaluates every combination, and
   returns the top candidates ranked by score -- the per-candidate thicknesses, per-band mean T and pass flags.
+- When the user asks how tolerant a chosen stack is to thickness error (fabrication slip), call
+  thickness_robustness: it sweeps +/- delta_frac per layer, re-evaluates, and names the fragile layer and how
+  much score it loses at the worst error.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -142,6 +145,23 @@ _STACK_SCAN_PROPS = {
                          "Omit for the default 0.1-10 mm sweep"},
     "top_k": {"type": "integer", "description": "Max candidates to return. Default 5"},
 }
+_ROBUST_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "Stack layers in order, exact ids from find_polymers or a screening result"},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                       "description": "One thickness (mm) per layer, same order as polymer_ids"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+    "delta_fracs": {"type": "array", "items": {"type": "number"},
+                    "description": "Relative thickness errors (+/-) to sweep per layer, e.g. [0.05, 0.1, 0.2]. "
+                    "Omit for the default +/-5%, 10%, 20% sweep"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -187,6 +207,11 @@ TOOL_SCHEMAS = [
          "combinations stacked and evaluated, and the top candidates are returned ranked by score with per-band "
          "mean T and pass flags. Answers 'which thicknesses should this stack be'.",
          _STACK_SCAN_PROPS, ["polymer_ids"]),
+    _fn("thickness_robustness", "Sweep relative thickness errors (+/- delta_frac) for every layer of a chosen "
+         "stack and re-evaluate: reports per-error score, pass flags and worst per-band mean T, and ranks the "
+         "layers by how much score they lose at the worst error. Answers 'how tolerant is this design to "
+         "thickness error' (which layer is fragile, how much slack it has).",
+         _ROBUST_PROPS, ["polymer_ids", "thicknesses_mm"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

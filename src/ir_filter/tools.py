@@ -642,6 +642,106 @@ def stack_scan(polymer_ids: list[str],
                             "certify; see stack_explain to find which layer drags a fixed stack down.")}
 
 
+DEFAULT_ROBUST_FRACS = [0.05, 0.10, 0.20]  # relative thickness errors swept per layer
+
+
+def thickness_robustness(polymer_ids: list[str], thicknesses_mm: list[float],
+                         pass_bands_um: list[list[float]] | None = None,
+                         stop_bands_um: list[list[float]] | None = None,
+                         min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                         sensor: str | None = None, light_source: str | None = None,
+                         spectral_weighting: bool = True,
+                         delta_fracs: list[float] | None = None) -> dict:
+    """How much can each layer's thickness be off before the stack fails?
+
+    stack_scan picks the best thickness; this answers the manufacturing question -- "if the layer
+    is really 10-20% off, does the stack still pass?". For every layer, sweep +/-delta_frac of its
+    thickness, re-evaluate the whole stack, and report each perturbation's score, pass flags and
+    worst per-band mean T. Layers that survive every error are robust; the layer that flips first
+    (and by how much) is the fragile one. Answers "how tolerant is this design".
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    if len(thicknesses_mm) != len(polymer_ids):
+        return {"error": "thicknesses_mm must match polymer_ids length"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    if any(d <= 0 for d in thicknesses_mm):
+        return {"error": "thicknesses_mm must be positive thicknesses (mm)"}
+    fracs = sorted({float(f) for f in (delta_fracs if delta_fracs else DEFAULT_ROBUST_FRACS)})
+    if not fracs or any(f <= 0 or f >= 1 for f in fracs):
+        return {"error": "delta_fracs must be relative errors in (0, 1), e.g. [0.05, 0.1]"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                          list(thicknesses_mm), light_source=light_source,
+                          spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+
+    def evaluate(ds):
+        trs = [sheet_transmission(s, d) for s, d in zip(specs, ds)]
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+        return _evaluate(tr, spec, specs, list(ds))
+
+    nominal = evaluate(list(thicknesses_mm))
+
+    def point(r):
+        bands = [{"kind": b.kind, "mean_T": b.mean_T, "passed": b.passed} for b in r.bands]
+        pass_T = [b["mean_T"] for b in bands if b["kind"] == "pass" and b["mean_T"] is not None]
+        stop_T = [b["mean_T"] for b in bands if b["kind"] == "stop" and b["mean_T"] is not None]
+        return {"score": r.score, "passed_all": r.passed_all,
+                "pass_mean_T": min(pass_T) if pass_T else None,   # worst case: the weakest pass band
+                "stop_mean_T": max(stop_T) if stop_T else None}   # worst case: the worst stop band
+
+    layers = []
+    for i, s in enumerate(specs):
+        base = float(thicknesses_mm[i])
+        sweeps = []
+        for f in fracs:
+            for sign, direction in ((1, "up"), (-1, "down")):
+                ds = list(thicknesses_mm)
+                ds[i] = base * (1 + sign * f)
+                sweeps.append({"frac": f, "direction": direction, "thickness_mm": round(ds[i], 4),
+                               **point(evaluate(ds))})
+        drops = [(max(0.0, nominal.score - sw["score"]), sw) for sw in sweeps]
+        max_drop = max(d for d, _ in drops)
+        layers.append({"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                       "thickness_mm": base, "sweeps": sweeps,
+                       "max_drop": round(max_drop, 4),
+                       "passes_at_all_errors": all(sw["passed_all"] for sw in sweeps)})
+    layers.sort(key=lambda l: (-l["max_drop"], l["polymer_id"]))
+    worst_layer = layers[0]
+    worst_sweep = min(worst_layer["sweeps"], key=lambda sw: sw["score"]) if worst_layer["max_drop"] > 0 else None
+    return {"stack": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                                   "thickness_mm": d} for s, d in zip(specs, thicknesses_mm)],
+                      "nominal": point(nominal) | {"band_results": [
+                          {"kind": b.kind, "low_um": b.low_um, "high_um": b.high_um, "coverage": b.coverage,
+                           "mean_T": b.mean_T, "passed": b.passed, "note": b.note} for b in nominal.bands]},
+                      "delta_fracs": fracs},
+            "layers": layers,
+            "most_sensitive": {"polymer_id": worst_layer["polymer_id"], "name": worst_layer["name"],
+                               "thickness_mm": worst_layer["thickness_mm"], "max_drop": worst_layer["max_drop"],
+                               "worst_frac": worst_sweep["frac"] if worst_sweep else None,
+                               "worst_direction": worst_sweep["direction"] if worst_sweep else None},
+            "robust_layers": [l["polymer_id"] for l in layers if l["passes_at_all_errors"]],
+            "how_to_read": ("layers is ranked by max_drop (score lost at the worst +/-delta_frac error, higher "
+                            "worse). Each layer's sweeps list every perturbation: frac/direction/thickness_mm of "
+                            "that layer, score and passed_all after it, and pass_mean_T / stop_mean_T -- the worst "
+                            "per-band mean T at that error. passes_at_all_errors: the layer survives every error "
+                            "(robust); False means a thickness slip of that frac breaks the spec. most_sensitive "
+                            "names the fragile layer and the worst error direction. This is the manufacturing "
+                            "complement to stack_scan: stack_scan picks the best thickness, this says how "
+                            "forgiving it is. A layer that never flips has zero max_drop: its thickness is "
+                            "irrelevant (e.g. a clear layer whose absorption is negligible).")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -655,6 +755,7 @@ TOOLS = {
     "absorption_scan": absorption_scan,
     "stack_explain": stack_explain,
     "stack_scan": stack_scan,
+    "thickness_robustness": thickness_robustness,
 }
 
 

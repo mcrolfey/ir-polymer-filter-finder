@@ -117,6 +117,20 @@ class StackScanIn(BaseModel):
     top_k: int = 5
 
 
+class ThicknessRobustnessIn(BaseModel):
+    """Same flat arguments the thickness_robustness tool takes, for the UI / scripts."""
+    polymer_ids: list[str]
+    thicknesses_mm: list[float]
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    delta_fracs: list[float] | None = None
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -300,6 +314,14 @@ def stack_scan(body: StackScanIn):
     return _guard(tools.stack_scan, body.polymer_ids, body.pass_bands_um, body.stop_bands_um,
                   body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
                   body.spectral_weighting, body.thickness_grid_mm, body.top_k)
+
+
+@app.post("/api/thickness_robustness")
+def thickness_robustness(body: ThicknessRobustnessIn):
+    """Sweep +/- thickness errors per layer: score/pass flags per error, most fragile layer ranked."""
+    return _guard(tools.thickness_robustness, body.polymer_ids, body.thicknesses_mm,
+                  body.pass_bands_um, body.stop_bands_um, body.min_pass_T, body.max_stop_T,
+                  body.sensor, body.light_source, body.spectral_weighting, body.delta_fracs)
 
 
 @app.post("/chat")
