@@ -86,8 +86,17 @@ def nk_to_spectrum(wavelength_um, n, k, *, polymer_id: str, name: str, family: s
     clear = k < K_TRANSPARENT
     # Only when the data really starts in the visible: IR-only sets can have edge artefacts near 2 um.
     vis_nir = clear & (wl <= 2.5)
-    pick = vis_nir if (wl.min() < 1.0 and vis_nir.sum() >= 5) else clear
-    n_rep = float(np.median(n[pick])) if pick.any() else float(np.median(n))
+    if wl.min() < 1.0 and vis_nir.sum() >= 5:
+        pick = vis_nir
+    elif clear.any():
+        pick = clear
+    else:
+        # No transparent point anywhere (a phonon resonance can dominate the table, e.g. CaF2):
+        # take the n at the most transparent point instead of a whole-range median, which can
+        # land on the resonance (CaF2: median 2.89 vs 1.30 at the transparency minimum).
+        pick = np.zeros_like(k, bool)
+        pick[int(np.argmin(k))] = True
+    n_rep = float(np.median(n[pick]))
     alpha_per_um = 4 * np.pi * k / wl
     A_int = alpha_per_um * (REF_THICKNESS_MM * 1000.0) / np.log(10)
     A_loss = -np.log10((1 - fresnel_R(n_rep)) ** 2)

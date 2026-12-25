@@ -57,6 +57,23 @@ def test_nk_strong_band_not_clipped_for_thin_films():
     assert not sheet_transmission(s, 0.001).saturated.any()
 
 
+def test_no_transparent_region_uses_n_at_min_k_not_median():
+    # All k > K_TRANSPARENT (no clear region) and n peaks on a 39 um resonance: the representative
+    # n must come from the most transparent point (10 um, n=1.30), not the whole-range median (2.47).
+    yml = """DATA:
+  - type: tabulated nk
+    data: |
+        10.0 1.30 0.003
+        20.0 0.54 0.115
+        39.0 11.97 9.19
+        50.0 3.64 0.078
+"""
+    d = parse_refractiveindex_yml(yml)
+    s = nk_to_spectrum(d["wavelength_um"], d["n"], d["k"], polymer_id="T", name="T")
+    assert s.refractive_index == pytest.approx(1.30)   # n at the transparency minimum
+    assert s.refractive_index != pytest.approx(2.47)   # not the whole-range median
+
+
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
 def test_real_library_matches_known_visible_transmission():
     lib = Library.load(DEFAULT_LIBRARY)
