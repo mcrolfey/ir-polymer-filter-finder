@@ -143,6 +143,15 @@ DATASETS = [
     ("CsPbI3_Aftenieva.yml", "other/perovskite/CsPbI3/nk/Aftenieva.yml"),
     ("SnSe2_Ermolaev.yml", "main/SnSe2/nk/Ermolaev.yml"),
     ("Cu2O_Querry.yml", "main/Cu2O/nk/Querry.yml"),
+    # Round-9 windows: TiO2 (0.46-1.69 um, n~2.3) the high-index rutile oxide; ZnO (0.7-1.68 um)
+    # the II-VI window; Lu2O3 (0.22-1.69 um, n~2.35) the rare-earth oxide; Fe2O3 hematite
+    # (47.6-90.9 um, n~5.8) the far-IR window; CH3NH3PbBr3 (0.56-2.5 um, n~2.2) the hybrid
+    # perovskite. Not polymers -> neat=False.
+    ("TiO2_Zhukovsky.yml", "main/TiO2/nk/Zhukovsky.yml"),
+    ("ZnO_Stelling.yml", "main/ZnO/nk/Stelling.yml"),
+    ("Lu2O3_Yao.yml", "main/Lu2O3/nk/Yao.yml"),
+    ("Fe2O3_Querry-o.yml", "main/Fe2O3/nk/Querry-o.yml"),
+    ("CH3NH3PbBr3_McCleese.yml", "other/perovskite/CH3NH3PbBr3/nk/McCleese.yml"),
 ]
 
 

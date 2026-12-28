@@ -213,6 +213,20 @@ CATALOGUE = [
         ["SnSe2_Ermolaev.yml"], ["inorganic_window"], False),
     ("CU2O-QUERRY", "Copper(I) oxide (Cu2O)", "oxide crystal",
         ["Cu2O_Querry.yml"], ["inorganic_window"], False),
+    # High-index rutile + II-VI window + rare-earth oxide + hematite far-IR + hybrid perovskite.
+    # TiO2 the rutile oxide (0.46-1.69 um, n~2.3); ZnO the II-VI window (0.7-1.68 um); Lu2O3 the
+    # rare-earth oxide (0.22-1.69 um, n~2.35); Fe2O3 hematite the far-IR window (47.6-90.9 um,
+    # n~5.8); CH3NH3PbBr3 the hybrid perovskite (0.56-2.5 um, n~2.2). Not polymers -> neat=False.
+    ("TIO2-ZHUKOVSKY", "Titanium dioxide, rutile (TiO2)", "oxide crystal",
+        ["TiO2_Zhukovsky.yml"], ["inorganic_window"], False),
+    ("ZNO-STELLING", "Zinc oxide (ZnO)", "II-VI semiconductor",
+        ["ZnO_Stelling.yml"], ["inorganic_window"], False),
+    ("LU2O3-YAO", "Lutetium oxide (Lu2O3)", "oxide crystal",
+        ["Lu2O3_Yao.yml"], ["inorganic_window"], False),
+    ("FE2O3-QUERRY-O", "Hematite (Fe2O3)", "oxide crystal",
+        ["Fe2O3_Querry-o.yml"], ["inorganic_window"], False),
+    ("MAPBBR3-MCCLEESE", "Methylammonium lead bromide perovskite (CH3NH3PbBr3)", "halide perovskite",
+        ["CH3NH3PbBr3_McCleese.yml"], ["inorganic_window"], False),
 ]
 
 
