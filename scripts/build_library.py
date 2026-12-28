@@ -227,6 +227,21 @@ CATALOGUE = [
         ["Fe2O3_Querry-o.yml"], ["inorganic_window"], False),
     ("MAPBBR3-MCCLEESE", "Methylammonium lead bromide perovskite (CH3NH3PbBr3)", "halide perovskite",
         ["CH3NH3PbBr3_McCleese.yml"], ["inorganic_window"], False),
+    # Lead-free double perovskite + low-index element + sesquioxide + high-index TMD + III-VI layer.
+    # Cs2AgBiBr6 the lead-free perovskite (1.19-1.7 um, n~1.9); Se the low-index element
+    # semiconductor (0.67-2.0 um, n~1.4); Sc2O3 the sesquioxide (0.34-1.2 um, n~2.0); MoTe2 the
+    # high-index IV-VI TMD (1.4-1.69 um, n~4.9); GaS the III-VI layered window (0.36-1.0 um,
+    # n~3.1). Not polymers -> neat=False.
+    ("CS2AGBIBR6-JOBESIS", "Caesium silver bismuth bromide (Cs2AgBiBr6)", "halide perovskite",
+        ["Cs2AgBiBr6_Jobsis.yml"], ["inorganic_window"], False),
+    ("SE-CIESIELSKI", "Trigonal selenium (Se)", "element semiconductor",
+        ["Se_Ciesielski.yml"], ["inorganic_window"], False),
+    ("SC2O3-BELOSLUDTSEV", "Scandium(III) oxide (Sc2O3)", "oxide crystal",
+        ["Sc2O3_Belosludtsev.yml"], ["inorganic_window"], False),
+    ("MOTE2-MUNKHBAT-O", "Molybdenum ditelluride (MoTe2)", "IV-VI semiconductor",
+        ["MoTe2_Munkhbat-o.yml"], ["inorganic_window"], False),
+    ("GAS-ZOTEV-O", "Gallium sulfide (GaS)", "III-VI semiconductor",
+        ["GaS_Zotev-o.yml"], ["inorganic_window"], False),
 ]
 
 

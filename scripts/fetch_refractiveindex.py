@@ -152,6 +152,15 @@ DATASETS = [
     ("Lu2O3_Yao.yml", "main/Lu2O3/nk/Yao.yml"),
     ("Fe2O3_Querry-o.yml", "main/Fe2O3/nk/Querry-o.yml"),
     ("CH3NH3PbBr3_McCleese.yml", "other/perovskite/CH3NH3PbBr3/nk/McCleese.yml"),
+    # Round-10 windows: Cs2AgBiBr6 (1.19-1.7 um, n~1.9) the lead-free double perovskite; Se
+    # (0.67-2.0 um, n~1.4) the low-index element semiconductor; Sc2O3 (0.34-1.2 um, n~2.0) the
+    # sesquioxide; MoTe2 (1.4-1.69 um, n~4.9) the high-index IV-VI TMD; GaS (0.36-1.0 um, n~3.1)
+    # the III-VI layered window. Not polymers -> neat=False.
+    ("Cs2AgBiBr6_Jobsis.yml", "other/perovskite/Cs2AgBiBr6/nk/Jobsis.yml"),
+    ("Se_Ciesielski.yml", "main/Se/nk/Ciesielski.yml"),
+    ("Sc2O3_Belosludtsev.yml", "main/Sc2O3/nk/Belosludtsev.yml"),
+    ("MoTe2_Munkhbat-o.yml", "main/MoTe2/nk/Munkhbat-o.yml"),
+    ("GaS_Zotev-o.yml", "main/GaS/nk/Zotev-o.yml"),
 ]
 
 
