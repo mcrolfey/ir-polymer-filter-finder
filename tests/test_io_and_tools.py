@@ -80,7 +80,9 @@ def test_tools_are_json_serialisable():
                 tools.robustness_scan(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec),
                 tools.stack_optimize(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec),
                 tools.stack_absorption_scan(["SYN-LP1", "SYN-SP1"], [1.0, 1.0]),
-                tools.robustness_screen(thickness_grid_mm=[1.0], **spec)):
+                tools.robustness_screen(thickness_grid_mm=[1.0], **spec),
+                tools.compare_stacks(["SYN-LP1", "SYN-SP1"], [1.0, 1.0],
+                                     ["SYN-CLR", "SYN-LWIR"], [1.0, 1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -498,3 +500,41 @@ def test_robustness_screen_error_paths():
     assert "error" in tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], thickness_grid_mm=[0.0, 5.0])
     assert "error" in tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], delta_fracs=[0.0])
     assert "error" in tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], delta_fracs=[1.5])
+
+
+def test_compare_stacks_head_to_head():
+    out = tools.compare_stacks(["SYN-CLR", "SYN-LWIR"], [1.0, 1.0], ["SYN-CLR"], [1.0],
+                               pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]])
+    assert "error" not in out
+    # the LWIR stack blocks 3.4-3.5 um and wins the stop band; the clear stack wins the pass band
+    stop = next(b for b in out["bands"] if b["kind"] == "stop")
+    assert stop["winner"] == "a" and stop["a_passed"] is True and stop["b_passed"] is False
+    assert stop["delta_T"] == pytest.approx(stop["a_mean_T"] - stop["b_mean_T"])
+    assert out["scores"]["winner"] == "a"
+    assert out["stack_a"]["total_thickness_mm"] == pytest.approx(2.0)
+    assert out["stack_b"]["total_thickness_mm"] == pytest.approx(1.0)
+    assert out["stack_a"]["layers"][0]["polymer_id"] == "SYN-CLR"
+    assert "wins overall" in out["verdict"] and "passes every band" in out["verdict"]
+    for side in (out["stack_a"], out["stack_b"]):
+        assert {"layers", "total_thickness_mm", "score", "passed_all", "confidence"} <= set(side)
+    for b in out["bands"]:
+        assert {"kind", "low_um", "high_um", "a_mean_T", "b_mean_T", "delta_T", "winner",
+                "a_passed", "b_passed"} <= set(b)
+
+
+def test_compare_stacks_tie_goes_to_thinner():
+    out = tools.compare_stacks(["SYN-CLR"], [2.0], ["SYN-CLR"], [1.0], pass_bands_um=[[0.8, 1.1]])
+    assert "error" not in out
+    assert out["scores"]["winner"] == "b"  # same score, same material -> the thinner stack wins
+    assert "tie overall" in out["verdict"] or "wins overall" in out["verdict"]
+
+
+def test_compare_stacks_error_paths():
+    kw = dict(pass_bands_um=[[0.8, 1.1]])
+    assert "error" in tools.compare_stacks([], [1.0], ["SYN-CLR"], [1.0], **kw)        # empty a
+    assert "error" in tools.compare_stacks(["SYN-CLR"], [1.0], [], [1.0], **kw)        # empty b
+    assert "error" in tools.compare_stacks(["SYN-CLR"], [1.0, 2.0], ["SYN-LWIR"], [1.0], **kw)  # length mismatch
+    assert "error" in tools.compare_stacks(["SYN-CLR"], [0.0], ["SYN-LWIR"], [1.0], **kw)       # non-positive
+    bad = tools.compare_stacks(["SYN-CLR"], [1.0], ["NOT-A-MATERIAL"], [1.0], **kw)
+    assert "error" in bad and "did_you_mean" in bad
+    assert "error" in tools.compare_stacks(["SYN-CLR"], [1.0], ["SYN-LWIR"], [1.0])  # no bands

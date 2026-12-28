@@ -12,7 +12,7 @@ from .. import tools
 INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals/glasses and bulk semiconductors. All numbers must come from these tools.
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
-thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> stack_scan to sweep a stack's thickness grid and pick the best combination
+thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> compare_stacks to put two candidate stacks head-to-head (per-band mean T, delta and winner, scores, total thicknesses) -> stack_scan to sweep a stack's thickness grid and pick the best combination
 -> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> robustness_screen to screen the whole library for the single material that tolerates thickness error best -> stack_optimize to actively maximise the score for the chosen stack (coordinate ascent, with the optimisation trace) -> absorption_scan to map where that material
 transmits vs absorbs -> stack_absorption_scan to map where the STACK transmits vs absorbs (transparent windows / absorption bands) -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
@@ -213,6 +213,24 @@ def robustness_screen(pass_bands_um: list[list[float]], stop_bands_um: list[list
     meets spec if it comes out 5-20% off' -- the whole-library complement of robustness_scan."""
     return tools.robustness_screen(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
                                    light_source, spectral_weighting, thickness_grid_mm, delta_fracs, top_k)
+
+
+@mcp.tool()
+def compare_stacks(stack_a_ids: list[str], stack_a_thicknesses_mm: list[float],
+                   stack_b_ids: list[str], stack_b_thicknesses_mm: list[float],
+                   pass_bands_um: list[list[float]] | None = None,
+                   stop_bands_um: list[list[float]] | None = None,
+                   min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                   sensor: str | None = None, light_source: str | None = None,
+                   spectral_weighting: bool = True) -> dict:
+    """Side-by-side physics comparison of two stacks: both evaluated against the same spec, per-band
+    mean T, delta (a - b) and winner (higher mean T wins a pass band, lower wins a stop band), plus
+    scores, pass flags and total thicknesses. Give both stacks' layer ids and thicknesses (from
+    find_polymers or a screening result) plus the bands; it says which stack fits the spec better,
+    band by band -- the head-to-head complement of compare_materials and stack_explain."""
+    return tools.compare_stacks(stack_a_ids, stack_a_thicknesses_mm, stack_b_ids, stack_b_thicknesses_mm,
+                                pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                                light_source, spectral_weighting)
 
 
 def main() -> None:

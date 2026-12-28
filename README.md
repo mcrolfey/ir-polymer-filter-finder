@@ -215,6 +215,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `stack_optimize` | Actively optimise a stack's thicknesses (coordinate ascent over the grid) to maximise the score: optimised per-layer thickness, final score, per-band results and the optimisation trace (what is the best thickness for this stack) |
 | `stack_absorption_scan` | Coarse map of where a STACK transmits and absorbs: contiguous transparent windows and absorption bands (range, centre, mean and min T) at the given layer thicknesses (where does this stack act as a filter) |
 | `robustness_screen` | Whole-library fabrication-robustness screen: every material swept over the thickness grid and scored at its worst-case +/- thickness error, most forgiving single sheets first (which sheet survives fabrication slip) |
+| `compare_stacks` | Side-by-side physics comparison of two stacks: per-band mean T, delta and winner (higher T wins a pass band, lower a stop band), scores, pass flags and total thicknesses (stack A or stack B?) |
 
 **Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
 *"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
@@ -484,6 +485,7 @@ at http://127.0.0.1:8000/docs.
 | `POST` | `/api/stack_optimize` | Actively optimise a stack's thicknesses (coordinate ascent): optimised per-layer thickness, final score, per-band results and the optimisation trace |
 | `POST` | `/api/stack_absorption_scan` | Coarse map of where a STACK transmits and absorbs: transparent windows and absorption bands (range, centre, mean and min T) at the given layer thicknesses |
 | `POST` | `/api/robustness_screen` | Whole-library fabrication-robustness screen: every material scored at its worst-case +/- thickness error, most forgiving single sheets first |
+| `POST` | `/api/compare_stacks` | Side-by-side comparison of two stacks: per-band mean T, delta and winner, scores, pass flags and total thicknesses |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
 | `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
 | `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |

@@ -53,6 +53,10 @@ Rules:
   stack_explain: it reports each layer's single-sheet per-band mean T and headroom below its reflection floor,
   the stack result (mean T, score, pass/fail) and the bottleneck per band -- the layer with the largest deficit
   against that band's requirement -- so you can say which layer drags the stack down.
+- When the user asks which of two stacks is better (head-to-head), call compare_stacks: it evaluates both
+  stacks against the same spec and reports, per band, each stack's mean T, the delta and the winner (higher T
+  wins a pass band, lower a stop band), plus scores, pass flags and total thicknesses -- the stack-level
+  complement of compare_materials (single materials).
 - When the user asks which thicknesses a stack should be (or wants to tune one you found), call stack_scan:
   it sweeps a thickness grid for every layer of the chosen stack, stacks and evaluates every combination, and
   returns the top candidates ranked by score -- the per-candidate thicknesses, per-band mean T and pass flags.
@@ -217,6 +221,24 @@ _ROBUST_SCREEN_PROPS = {
                     "Omit for the default +/-5%, 10%, 20% sweep"},
     "top_k": {"type": "integer", "description": "Max candidates to return. Default 5"},
 }
+_COMPARE_STACKS_PROPS = {
+    "stack_a_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "First stack's layers in order, exact ids from find_polymers or a screening result"},
+    "stack_a_thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                               "description": "One thickness (mm) per layer of stack A, same order as stack_a_ids"},
+    "stack_b_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "Second stack's layers in order, exact ids"},
+    "stack_b_thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                               "description": "One thickness (mm) per layer of stack B, same order as stack_b_ids"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -292,6 +314,11 @@ TOOL_SCHEMAS = [
          "out 5-20% off' -- the whole-library complement of robustness_scan (which picks the most forgiving "
          "thickness design for one chosen stack).",
          _ROBUST_SCREEN_PROPS, ["pass_bands_um"]),
+    _fn("compare_stacks", "Side-by-side physics comparison of two stacks: both evaluated against the same "
+         "spec, per-band mean T, delta (a - b) and winner (higher mean T wins a pass band, lower wins a stop "
+         "band), plus scores, pass flags and total thicknesses. Answers 'stack A or stack B?' -- the "
+         "head-to-head complement of compare_materials (single materials) and stack_explain (one stack's internals).",
+         _COMPARE_STACKS_PROPS, ["stack_a_ids", "stack_a_thicknesses_mm", "stack_b_ids", "stack_b_thicknesses_mm"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

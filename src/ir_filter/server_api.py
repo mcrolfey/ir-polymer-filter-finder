@@ -184,6 +184,21 @@ class RobustnessScreenIn(BaseModel):
     top_k: int = 5
 
 
+class CompareStacksIn(BaseModel):
+    """Same flat arguments the compare_stacks tool takes, for the UI / scripts."""
+    stack_a_ids: list[str]
+    stack_a_thicknesses_mm: list[float]
+    stack_b_ids: list[str]
+    stack_b_thicknesses_mm: list[float]
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -407,6 +422,14 @@ def robustness_screen(body: RobustnessScreenIn):
     return _guard(tools.robustness_screen, body.pass_bands_um, body.stop_bands_um,
                   body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
                   body.spectral_weighting, body.thickness_grid_mm, body.delta_fracs, body.top_k)
+
+
+@app.post("/api/compare_stacks")
+def compare_stacks(body: CompareStacksIn):
+    """Side-by-side physics comparison of two stacks: per-band mean T, delta and winner, scores, pass flags and total thicknesses."""
+    return _guard(tools.compare_stacks, body.stack_a_ids, body.stack_a_thicknesses_mm,
+                  body.stack_b_ids, body.stack_b_thicknesses_mm, body.pass_bands_um, body.stop_bands_um,
+                  body.min_pass_T, body.max_stop_T, body.sensor, body.light_source, body.spectral_weighting)
 
 
 @app.post("/chat")

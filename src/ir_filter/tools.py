@@ -1119,6 +1119,123 @@ def robustness_screen(pass_bands_um: list[list[float]] | None = None,
                             "thickness is irrelevant (clear sheets) keep their thickest swept grid point.")}
 
 
+def compare_stacks(stack_a_ids: list[str], stack_a_thicknesses_mm: list[float],
+                   stack_b_ids: list[str], stack_b_thicknesses_mm: list[float],
+                   pass_bands_um: list[list[float]] | None = None,
+                   stop_bands_um: list[list[float]] | None = None,
+                   min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                   sensor: str | None = None, light_source: str | None = None,
+                   spectral_weighting: bool = True) -> dict:
+    """Side-by-side physics comparison of two stacks: which one wins, per band and overall.
+
+    compare_materials explains WHY single materials rank as they do; stack_explain unpacks ONE stack.
+    This answers "stack A or stack B?" -- both stacks are evaluated against the same spec and, per band,
+    it reports each stack's mean T, the delta (a - b) and the winner (higher mean T wins a pass band,
+    lower wins a stop band), plus scores, pass flags and total thicknesses. The head-to-head complement
+    of compare_materials for stacks.
+    """
+    lib = get_library()
+
+    def resolve(ids, thicknesses, label):
+        if not ids:
+            return {"error": f"stack_{label}_ids must be a non-empty list of stack layers"}
+        if len(thicknesses) != len(ids):
+            return {"error": f"stack_{label}_thicknesses_mm must match stack_{label}_ids length"}
+        if any(d <= 0 for d in thicknesses):
+            return {"error": f"stack_{label}_thicknesses_mm must be positive thicknesses (mm)"}
+        specs = []
+        for pid in ids:
+            try:
+                specs.append(lib.get(pid))
+            except KeyError:
+                guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+                return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                        "did_you_mean": [g["polymer_id"] for g in guess]}
+        return {"specs": specs, "thicknesses": list(thicknesses)}
+
+    a, b = resolve(stack_a_ids, stack_a_thicknesses_mm, "a"), resolve(stack_b_ids, stack_b_thicknesses_mm, "b")
+    if "error" in a:
+        return a
+    if "error" in b:
+        return b
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+
+    def evaluate(side):
+        trs = [sheet_transmission(s, d, spec.include_fresnel) for s, d in zip(side["specs"], side["thicknesses"])]
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+        return _evaluate(tr, spec, side["specs"], side["thicknesses"])
+
+    try:
+        ra, rb = evaluate(a), evaluate(b)
+    except ValueError as e:  # no shared wavelength coverage within a stack
+        return {"error": str(e)}
+
+    def band_row(ba, bb):
+        a_t, b_t = ba.mean_T, bb.mean_T
+        if a_t is None and b_t is None:
+            winner = "tie"
+        elif a_t is None:
+            winner = "b"          # uncovered band is pessimistic: the other stack wins it
+        elif b_t is None:
+            winner = "a"
+        elif ba.kind == "stop":
+            winner = "a" if a_t < b_t else ("b" if b_t < a_t else "tie")
+        else:
+            winner = "a" if a_t > b_t else ("b" if b_t > a_t else "tie")
+        return {"kind": ba.kind, "low_um": ba.low_um, "high_um": ba.high_um,
+                "a_mean_T": a_t, "b_mean_T": b_t,
+                "delta_T": None if a_t is None or b_t is None else round(a_t - b_t, 4),
+                "winner": winner, "a_passed": ba.passed, "b_passed": bb.passed}
+
+    bands = [band_row(ba, bb) for ba, bb in zip(ra.bands, rb.bands)]
+    ta, tb = round(sum(a["thicknesses"]), 4), round(sum(b["thicknesses"]), 4)
+    if ra.score != rb.score:
+        overall = "a" if ra.score > rb.score else "b"
+    elif ta != tb:
+        overall = "a" if ta < tb else "b"   # score tie -> the thinner stack
+    else:
+        overall = "tie"
+    wins_a = sum(1 for x in bands if x["winner"] == "a")
+    wins_b = sum(1 for x in bands if x["winner"] == "b")
+    ties = sum(1 for x in bands if x["winner"] == "tie")
+    verdict_bits = []
+    if overall == "tie":
+        verdict_bits.append(f"The stacks tie overall (score {ra.score} vs {rb.score}).")
+    else:
+        hi, lo = (ra.score, rb.score) if overall == "a" else (rb.score, ra.score)
+        verdict_bits.append(f"Stack {overall.upper()} wins overall (score {hi} vs {lo}).")
+    if bands:
+        verdict_bits.append(f"Band wins: A {wins_a}, B {wins_b}" + (f", ties {ties}" if ties else "") + ".")
+    if ra.passed_all and rb.passed_all:
+        verdict_bits.append("Both stacks pass every band.")
+    elif ra.passed_all != rb.passed_all:
+        passing, failing = ("A", "B") if ra.passed_all else ("B", "A")
+        verdict_bits.append(f"Stack {passing} passes every band; stack {failing} does not.")
+
+    def side_dict(ids, thicknesses, r):
+        return {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family, "thickness_mm": d}
+                           for s, d in zip(ids, thicknesses)],
+                "total_thickness_mm": round(sum(thicknesses), 4),
+                "score": r.score, "passed_all": r.passed_all, "confidence": r.confidence.value}
+
+    return {"stack_a": side_dict(a["specs"], stack_a_thicknesses_mm, ra),
+            "stack_b": side_dict(b["specs"], stack_b_thicknesses_mm, rb),
+            "bands": bands, "scores": {"a": ra.score, "b": rb.score, "winner": overall},
+            "verdict": " ".join(verdict_bits),
+            "how_to_read": ("stack_a / stack_b give each stack's layers, total thickness, score, pass flags "
+                            "and confidence. bands reports, per band, each stack's mean T, delta_T (a - b) "
+                            "and the winner -- higher mean T wins a pass band, lower wins a stop band; a None "
+                            "mean T means the data does not cover that band (pessimistic: the other stack "
+                            "wins it). scores.winner: higher score wins; a tie goes to the thinner stack. "
+                            "This is the head-to-head complement of compare_materials (single materials) and "
+                            "stack_explain (one stack's internals): it says WHICH of two stacks fits the spec "
+                            "better, band by band.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1137,6 +1254,7 @@ TOOLS = {
     "stack_optimize": stack_optimize,
     "stack_absorption_scan": stack_absorption_scan,
     "robustness_screen": robustness_screen,
+    "compare_stacks": compare_stacks,
 }
 
 
