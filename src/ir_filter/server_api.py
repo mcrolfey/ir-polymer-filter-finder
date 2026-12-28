@@ -170,6 +170,20 @@ class StackAbsorptionScanIn(BaseModel):
     n_features: int = 5
 
 
+class RobustnessScreenIn(BaseModel):
+    """Same flat arguments the robustness_screen tool takes, for the UI / scripts."""
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    thickness_grid_mm: list[float] | None = None
+    delta_fracs: list[float] | None = None
+    top_k: int = 5
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -385,6 +399,14 @@ def stack_absorption_scan(body: StackAbsorptionScanIn):
     """Coarse map of where a STACK transmits and absorbs: transparent windows and absorption bands (range, centre, mean and min T) at the given layer thicknesses."""
     return _guard(tools.stack_absorption_scan, body.polymer_ids, body.thicknesses_mm,
                   body.t_threshold, body.n_features)
+
+
+@app.post("/api/robustness_screen")
+def robustness_screen(body: RobustnessScreenIn):
+    """Whole-library fabrication-robustness screen: every material scored at its worst-case +/- thickness error, most forgiving single sheets first."""
+    return _guard(tools.robustness_screen, body.pass_bands_um, body.stop_bands_um,
+                  body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
+                  body.spectral_weighting, body.thickness_grid_mm, body.delta_fracs, body.top_k)
 
 
 @app.post("/chat")

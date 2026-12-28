@@ -1034,6 +1034,91 @@ def stack_absorption_scan(polymer_ids: list[str], thicknesses_mm: list[float],
                             "optimise the layer thicknesses.")}
 
 
+def robustness_screen(pass_bands_um: list[list[float]] | None = None,
+                      stop_bands_um: list[list[float]] | None = None,
+                      min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                      sensor: str | None = None, light_source: str | None = None,
+                      spectral_weighting: bool = True,
+                      thickness_grid_mm: list[float] | None = None,
+                      delta_fracs: list[float] | None = None, top_k: int = 5) -> dict:
+    """Which single material survives fabrication slip best? (whole-library robustness screen)
+
+    screen_single_polymers picks each material's best NOMINAL thickness; thickness_robustness and
+    robustness_scan check error tolerance of ONE chosen stack. This bridges them at the screening
+    level: for EVERY library material, sweep the thickness grid and, per thickness, take the
+    worst-case score across +/- delta_frac thickness perturbations (nominal included). Each
+    material is kept at its most robust thickness; materials rank by (robust_pass, robust score,
+    nominal score, then thicker sheet). Answers "which single-sheet material still meets spec if
+    the sheet comes out 5-20% off".
+    """
+    lib = get_library()
+    grid = sorted({float(d) for d in (thickness_grid_mm if thickness_grid_mm else DEFAULT_STACK_GRID)})
+    if not grid or any(d <= 0 for d in grid):
+        return {"error": "thickness_grid_mm must be a non-empty list of thicknesses (mm)"}
+    fracs = sorted({float(f) for f in (delta_fracs if delta_fracs else DEFAULT_ROBUST_FRACS)})
+    if not fracs or any(f <= 0 or f >= 1 for f in fracs):
+        return {"error": "delta_fracs must be relative errors in (0, 1), e.g. [0.05, 0.1]"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, grid,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+
+    def point(r):
+        bands = [{"kind": b.kind, "mean_T": b.mean_T, "passed": b.passed} for b in r.bands]
+        pass_T = [b["mean_T"] for b in bands if b["kind"] == "pass" and b["mean_T"] is not None]
+        stop_T = [b["mean_T"] for b in bands if b["kind"] == "stop" and b["mean_T"] is not None]
+        return {"score": r.score, "passed_all": r.passed_all,
+                "pass_mean_T": min(pass_T) if pass_T else None,   # worst case: the weakest pass band
+                "stop_mean_T": max(stop_T) if stop_T else None}   # worst case: the worst stop band
+
+    pool = [s for s in lib.all() if s.calibrated or spec.allow_relative_proxy]
+    bests = []
+    for s in pool:
+        best = None
+        for d in grid:
+            try:
+                nominal = point(_evaluate(sheet_transmission(s, d, spec.include_fresnel), spec, [s], [d]))
+            except ValueError:
+                continue
+            robust, robust_pass = nominal, nominal["passed_all"]
+            for f in fracs:
+                for sign in (1, -1):
+                    pt = d * (1 + sign * f)
+                    if pt <= 0:
+                        continue
+                    try:
+                        p = point(_evaluate(sheet_transmission(s, pt, spec.include_fresnel), spec, [s], [pt]))
+                    except ValueError:
+                        continue
+                    if p["score"] < robust["score"]:
+                        robust = p
+                    robust_pass = robust_pass and p["passed_all"]
+            key = (robust_pass, robust["score"], nominal["score"], d)  # ties -> thicker (stiffer) sheet
+            if best is None or key > best[0]:
+                best = (key, d, nominal, robust, robust_pass)
+        if best is not None:
+            bests.append((best[0], s, best[1], best[2], best[3], best[4]))
+    bests.sort(key=lambda b: b[0], reverse=True)
+    candidates = [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                   "confidence": "calibrated_transmission" if s.calibrated else "relative_proxy",
+                   "thickness_mm": d, "nominal": nominal, "robust": robust, "robust_pass": rp}
+                  for _key, s, d, nominal, robust, rp in bests[:max(1, top_k)]]
+    return {"thicknesses_tested_mm": grid, "delta_fracs": fracs, "sensor_check": _with_gate(spec),
+            "materials_scanned": len(pool), "candidates": candidates,
+            "any_passed": any(c["robust_pass"] for c in candidates),
+            "how_to_read": ("candidates are ranked by (robust_pass, robust score, nominal score, then thicker "
+                            "sheet). Each is one library material at its MOST ROBUST thickness: nominal the "
+                            "score/pass flags at the exact thickness, robust the WORST-case score/pass flags "
+                            "and worst per-band mean T across every +/-delta_frac thickness error (nominal "
+                            "included). robust_pass: the material meets spec even when the sheet is off by "
+                            "the largest swept error. This is the whole-library complement of "
+                            "screen_single_polymers (best nominal thickness per material) and of "
+                            "thickness_robustness / robustness_scan (error tolerance of one chosen stack): "
+                            "it says which single sheet survives fabrication slip best. Materials whose "
+                            "thickness is irrelevant (clear sheets) keep their thickest swept grid point.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1051,6 +1136,7 @@ TOOLS = {
     "robustness_scan": robustness_scan,
     "stack_optimize": stack_optimize,
     "stack_absorption_scan": stack_absorption_scan,
+    "robustness_screen": robustness_screen,
 }
 
 

@@ -13,7 +13,7 @@ INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
 thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> stack_scan to sweep a stack's thickness grid and pick the best combination
--> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> stack_optimize to actively maximise the score for the chosen stack (coordinate ascent, with the optimisation trace) -> absorption_scan to map where that material
+-> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> robustness_screen to screen the whole library for the single material that tolerates thickness error best -> stack_optimize to actively maximise the score for the chosen stack (coordinate ascent, with the optimisation trace) -> absorption_scan to map where that material
 transmits vs absorbs -> stack_absorption_scan to map where the STACK transmits vs absorbs (transparent windows / absorption bands) -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
@@ -198,6 +198,21 @@ def stack_absorption_scan(polymer_ids: list[str], thicknesses_mm: list[float],
     stack act as a filter -- where does it pass and where does it block" -- the stack-level complement
     of absorption_scan (one material) and stack_explain (per-band mean T / bottleneck)."""
     return tools.stack_absorption_scan(polymer_ids, thicknesses_mm, t_threshold, n_features)
+
+
+@mcp.tool()
+def robustness_screen(pass_bands_um: list[list[float]], stop_bands_um: list[list[float]] | None = None,
+                      min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+                      light_source: str | None = None, spectral_weighting: bool = True,
+                      thickness_grid_mm: list[float] | None = None, delta_fracs: list[float] | None = None,
+                      top_k: int = 5) -> dict:
+    """Whole-library fabrication-robustness screen: for EVERY library material, sweep the thickness
+    grid and score each material by its worst-case score across +/- delta_frac thickness errors,
+    keeping its most robust thickness. Give the bands (plus optional sensor / light source /
+    thresholds / grid / errors) and it returns the most forgiving single sheets -- 'which sheet still
+    meets spec if it comes out 5-20% off' -- the whole-library complement of robustness_scan."""
+    return tools.robustness_screen(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                                   light_source, spectral_weighting, thickness_grid_mm, delta_fracs, top_k)
 
 
 def main() -> None:

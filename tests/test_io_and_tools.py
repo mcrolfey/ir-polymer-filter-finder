@@ -79,7 +79,8 @@ def test_tools_are_json_serialisable():
                 tools.thickness_robustness(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
                 tools.robustness_scan(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec),
                 tools.stack_optimize(["SYN-LP1", "SYN-SP1"], thickness_grid_mm=[1.0], **spec),
-                tools.stack_absorption_scan(["SYN-LP1", "SYN-SP1"], [1.0, 1.0])):
+                tools.stack_absorption_scan(["SYN-LP1", "SYN-SP1"], [1.0, 1.0]),
+                tools.robustness_screen(thickness_grid_mm=[1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -456,3 +457,44 @@ def test_stack_absorption_scan_error_paths():
     assert "did_you_mean" in tools.stack_absorption_scan(["NOT-A-MATERIAL"], [1.0])
     assert "error" in tools.stack_absorption_scan(["SYN-CLR", "SYN-LWIR"], [1.0])  # wrong length
     assert "error" in tools.stack_absorption_scan(["SYN-CLR"], [0.0])  # non-positive
+
+
+def test_robustness_screen_ranks_forgiving_material():
+    out = tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                                  thickness_grid_mm=[0.5, 1.0, 5.0], delta_fracs=[0.05, 0.2], top_k=9)
+    assert "error" not in out
+    assert out["materials_scanned"] == 5  # the demo library: 4 calibrated + 1 ATR proxy
+    assert out["any_passed"] is True
+    # the blocking materials survive every +/- error at their chosen thickness and rank first
+    top = out["candidates"][0]
+    assert top["robust_pass"] is True
+    assert top["robust"]["score"] == pytest.approx(1.0)
+    assert top["thickness_mm"] == 5.0  # ties go to the thicker (stiffer) sheet
+    # SYN-LWIR blocks 3.4-3.5 um from ~1 mm up: the screen must not pick 0.5 mm, where it never blocks
+    lwir = next(c for c in out["candidates"] if c["polymer_id"] == "SYN-LWIR")
+    assert lwir["robust_pass"] is True
+    assert lwir["thickness_mm"] >= 1.0
+    # SYN-CLR never blocks -> never robust, whatever the thickness
+    clr = next(c for c in out["candidates"] if c["polymer_id"] == "SYN-CLR")
+    assert clr["robust_pass"] is False
+    assert clr["robust"]["stop_mean_T"] > 0.01
+    # the ATR proxy is ranked but flagged relative_proxy
+    atr = next(c for c in out["candidates"] if c["polymer_id"] == "SYN-ATR")
+    assert atr["confidence"] == "relative_proxy"
+    for c in out["candidates"]:
+        assert {"score", "passed_all", "pass_mean_T", "stop_mean_T"} <= set(c["robust"])
+        assert {"score", "passed_all"} <= set(c["nominal"])
+        assert {"polymer_id", "name", "family", "thickness_mm", "confidence"} <= set(c)
+    # worst-case really bites: at 0.5 mm SYN-LP1 blocks nominally but its -20% error leaks more,
+    # so the robust score sits below the nominal one
+    thin = tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]],
+                                   thickness_grid_mm=[0.5], delta_fracs=[0.2], top_k=9)
+    lp1 = next(c for c in thin["candidates"] if c["polymer_id"] == "SYN-LP1")
+    assert lp1["robust"]["score"] < lp1["nominal"]["score"]
+
+
+def test_robustness_screen_error_paths():
+    assert "error" in tools.robustness_screen()  # no bands
+    assert "error" in tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], thickness_grid_mm=[0.0, 5.0])
+    assert "error" in tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], delta_fracs=[0.0])
+    assert "error" in tools.robustness_screen(pass_bands_um=[[0.8, 1.1]], delta_fracs=[1.5])

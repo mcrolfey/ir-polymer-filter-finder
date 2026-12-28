@@ -63,6 +63,10 @@ Rules:
   robustness_scan: it sweeps the whole thickness grid AND the +/- delta_frac errors per layer for every
   combination, scoring each by its worst-case score, and returns the designs ranked by robustness -- the
   most forgiving thicknesses, not just the best nominal ones.
+- When the user asks which SINGLE material tolerates thickness error (or wants the whole library screened
+  for robustness), call robustness_screen: it sweeps the thickness grid over every library material, scores
+  each at its worst-case +/- delta_frac thickness error, and returns the most forgiving single sheets -- the
+  whole-library complement of robustness_scan for a chosen stack.
 - When the user asks for the BEST thickness for a stack (actively maximise, not sample the grid), call
   stack_optimize: it does coordinate ascent over the grid -- each pass sweeps one layer's thickness, keeps the
   grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
@@ -196,6 +200,23 @@ _STACK_ABS_PROPS = {
                      "windows (above). Default 0.5"},
     "n_features": {"type": "integer", "description": "Max windows/bands to report per list. Default 5"},
 }
+_ROBUST_SCREEN_PROPS = {
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+    "thickness_grid_mm": {"type": "array", "items": {"type": "number"},
+                          "description": "Thicknesses (mm) to sweep for every material, e.g. [0.1, 0.5, 1, 2, 5]. "
+                          "Omit for the default 0.1-10 mm sweep"},
+    "delta_fracs": {"type": "array", "items": {"type": "number"},
+                    "description": "Relative thickness errors (+/-) to sweep per material, e.g. [0.05, 0.1, 0.2]. "
+                    "Omit for the default +/-5%, 10%, 20% sweep"},
+    "top_k": {"type": "integer", "description": "Max candidates to return. Default 5"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -265,6 +286,12 @@ TOOL_SCHEMAS = [
          "stack act as a filter -- where does it pass and where does it block' -- the stack-level complement "
          "of absorption_scan (one material) and stack_explain (per-band mean T / bottleneck).",
          _STACK_ABS_PROPS, ["polymer_ids", "thicknesses_mm"]),
+    _fn("robustness_screen", "Whole-library fabrication-robustness screen: for EVERY library material, sweep "
+         "the thickness grid and score each material by its worst-case score across +/- delta_frac thickness "
+         "errors, keeping its most robust thickness. Answers 'which single sheet still meets spec if it comes "
+         "out 5-20% off' -- the whole-library complement of robustness_scan (which picks the most forgiving "
+         "thickness design for one chosen stack).",
+         _ROBUST_SCREEN_PROPS, ["pass_bands_um"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"
