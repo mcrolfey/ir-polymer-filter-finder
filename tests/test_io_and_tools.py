@@ -82,7 +82,9 @@ def test_tools_are_json_serialisable():
                 tools.stack_absorption_scan(["SYN-LP1", "SYN-SP1"], [1.0, 1.0]),
                 tools.robustness_screen(thickness_grid_mm=[1.0], **spec),
                 tools.compare_stacks(["SYN-LP1", "SYN-SP1"], [1.0, 1.0],
-                                     ["SYN-CLR", "SYN-LWIR"], [1.0, 1.0], **spec)):
+                                     ["SYN-CLR", "SYN-LWIR"], [1.0, 1.0], **spec),
+                tools.min_thickness_screen(thickness_grid_mm=[0.5, 1.0], **spec),
+                tools.min_thickness_screen(layers=2, thickness_grid_mm=[0.5, 1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -538,3 +540,42 @@ def test_compare_stacks_error_paths():
     bad = tools.compare_stacks(["SYN-CLR"], [1.0], ["NOT-A-MATERIAL"], [1.0], **kw)
     assert "error" in bad and "did_you_mean" in bad
     assert "error" in tools.compare_stacks(["SYN-CLR"], [1.0], ["SYN-LWIR"], [1.0])  # no bands
+
+
+def test_min_thickness_screen_single():
+    out = tools.min_thickness_screen(pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]])
+    assert "error" not in out and out["layers"] == 1 and out["any_passed"] is True
+    grid = set(out["thicknesses_tested_mm"])
+    passing = [c for c in out["candidates"] if c["passed_all"]]
+    assert passing and out["candidates"][0]["passed_all"] is True
+    # passing candidates rank thinnest-first; each sits on a swept grid point
+    totals = [c["total_thickness_mm"] for c in passing]
+    assert totals == sorted(totals)
+    assert "SYN-SP1" in {m["polymer_id"] for c in passing for m in c["materials"]}
+    for c in passing:
+        assert all(m["thickness_mm"] in grid for m in c["materials"])
+        assert c["total_thickness_mm"] == pytest.approx(sum(m["thickness_mm"] for m in c["materials"]))
+    # the clear sheet never passes (no stop-band blocking at any thickness) but still ranks
+    assert any(any(m["polymer_id"] == "SYN-CLR" for m in c["materials"]) for c in out["candidates"])
+
+
+def test_min_thickness_screen_pair():
+    out = tools.min_thickness_screen(layers=2, pass_bands_um=[[0.8, 1.1]], stop_bands_um=[[3.4, 3.5]])
+    assert "error" not in out and out["layers"] == 2 and out["any_passed"] is True
+    top = out["candidates"][0]
+    assert top["passed_all"] is True and len(top["materials"]) == 2
+    assert top["total_thickness_mm"] == pytest.approx(sum(m["thickness_mm"] for m in top["materials"]))
+    for c in out["candidates"]:  # no same-family pairs; two distinct materials per design
+        ids = [m["polymer_id"] for m in c["materials"]]
+        assert len(ids) == len(set(ids)) == 2
+
+
+def test_min_thickness_screen_stop_only_and_errors():
+    out = tools.min_thickness_screen(stop_bands_um=[[3.4, 3.5]])
+    assert "error" not in out and out["any_passed"] is True
+    assert "error" in tools.min_thickness_screen()                                        # no bands
+    assert "error" in tools.min_thickness_screen(layers=0, pass_bands_um=[[0.8, 1.1]])   # layers too low
+    assert "error" in tools.min_thickness_screen(layers=4, pass_bands_um=[[0.8, 1.1]])   # layers too high
+    assert "error" in tools.min_thickness_screen(thickness_grid_mm=[1.0, 0.0], pass_bands_um=[[0.8, 1.1]])
+    # an empty grid list falls back to the default sweep (falsy), like the other screens
+    assert "error" not in tools.min_thickness_screen(thickness_grid_mm=[], stop_bands_um=[[3.4, 3.5]])

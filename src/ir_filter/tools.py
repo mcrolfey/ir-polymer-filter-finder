@@ -1236,6 +1236,110 @@ def compare_stacks(stack_a_ids: list[str], stack_a_thicknesses_mm: list[float],
                             "better, band by band.")}
 
 
+DEFAULT_MIN_THICK_GRID = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0, 1.4, 2.0, 3.0, 4.0, 5.0, 7.0, 10.0]
+
+
+def min_thickness_screen(pass_bands_um: list[list[float]] | None = None,
+                         stop_bands_um: list[list[float]] | None = None,
+                         min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                         sensor: str | None = None, light_source: str | None = None,
+                         spectral_weighting: bool = True,
+                         thickness_grid_mm: list[float] | None = None,
+                         layers: int = 1, top_k: int = 5) -> dict:
+    """Thinnest designs that meet spec: per material (layers=1) or per material pair/triple
+    (layers=2/3), the MINIMUM total thickness on the swept grid that passes every band.
+
+    screen_single_polymers / stack_scan answer "best score"; robustness_screen answers "most
+    forgiving". This answers "thinnest that works": each single material is swept over the grid and
+    keeps its thinnest PASSING thickness; for stacks, the top materials by score feed an exhaustive
+    pair/triple sweep and each combination keeps its thinnest passing thickness combination.
+    Designs rank by (passes every band, then thinner total, then higher score). The swept grid is
+    the limit -- a finer grid may find thinner passing designs (no sub-grid refinement, by design).
+    """
+    lib = get_library()
+    if layers not in (1, 2, 3):
+        return {"error": "layers must be 1 (single sheet), 2 (pair) or 3 (triple)"}
+    grid = sorted({float(d) for d in (thickness_grid_mm if thickness_grid_mm else DEFAULT_MIN_THICK_GRID)})
+    if not grid or any(d <= 0 for d in grid):
+        return {"error": "thickness_grid_mm must be a non-empty list of thicknesses (mm)"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, grid,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+    except ValueError as e:
+        return {"error": str(e)}
+
+    pool = [s for s in lib.all() if s.calibrated or spec.allow_relative_proxy]
+
+    def thinnest(results):
+        """Thinnest passing result; if none pass, the best-scoring one (failures still rank)."""
+        passing = [r for r in results if r.passed_all]
+        if passing:
+            return min(passing, key=lambda r: (sum(r.thicknesses_mm), -r.score))
+        return max(results, key=lambda r: (r.score, -sum(r.thicknesses_mm)))
+
+    designs: list[tuple] = []  # (rank key, spectrum list, result)
+    scanned = len(pool)
+    if layers == 1:
+        for s in pool:
+            results = []
+            for d in grid:
+                try:
+                    results.append(_evaluate(sheet_transmission(s, d, spec.include_fresnel), spec, [s], [d]))
+                except ValueError:
+                    continue
+            if results:
+                r = thinnest(results)
+                designs.append(((r.passed_all, -sum(r.thicknesses_mm), r.score), [s], r))
+    else:
+        keep = 20 if layers == 2 else 10  # the top singles by score feed the combination sweep
+        top = screen_single(pool, spec, top_k=keep)
+        pool = [s for s in pool if s.polymer_id in {r.ids[0] for r in top}]
+        scanned = len(pool)
+        g = thickness_grid(spec, layers)  # caps the grid for three layers
+        cache = {(s.polymer_id, d): sheet_transmission(s, d, spec.include_fresnel)
+                 for s in pool for d in g}
+        combos = sorted(itertools.product(g, repeat=layers), key=lambda ds: (sum(ds), ds))
+        for combo in itertools.combinations(pool, layers):
+            if any(a.family and a.family == b.family for a, b in itertools.combinations(combo, 2)):
+                continue  # two grades of the same polymer: a thicker single sheet does the job
+            r_pass = r_best = None
+            for ds in combos:  # ascending total: the first pass is the thinnest on the grid
+                try:
+                    tr = stack([cache[(a.polymer_id, d)] for a, d in zip(combo, ds)])
+                except ValueError:  # no shared wavelength coverage
+                    continue
+                r = _evaluate(tr, spec, list(combo), list(ds))
+                if r_best is None or (r.score, -sum(r.thicknesses_mm)) > (r_best.score, -sum(r_best.thicknesses_mm)):
+                    r_best = r
+                if r.passed_all:
+                    r_pass = r
+                    break
+            r = r_pass if r_pass is not None else r_best
+            if r is not None:
+                designs.append(((r.passed_all, -sum(r.thicknesses_mm), r.score), list(combo), r))
+
+    designs.sort(key=lambda x: x[0], reverse=True)
+    candidates = [{"materials": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                                  "thickness_mm": d} for s, d in zip(specs, r.thicknesses_mm)],
+                   "total_thickness_mm": round(sum(r.thicknesses_mm), 4),
+                   "score": r.score, "passed_all": r.passed_all, "confidence": r.confidence.value,
+                   "bands": [{"kind": b.kind, "low_um": b.low_um, "high_um": b.high_um,
+                              "mean_T": b.mean_T, "passed": b.passed} for b in r.bands]}
+                  for _key, specs, r in designs[:max(1, top_k)]]
+    return {"thicknesses_tested_mm": grid, "layers": layers, "sensor_check": _with_gate(spec),
+            "materials_scanned": scanned, "designs_scanned": len(designs),
+            "candidates": candidates, "any_passed": any(c["passed_all"] for c in candidates),
+            "how_to_read": ("candidates are ranked by (passes every band, then thinner total thickness, then "
+                            "higher score); each keeps its THINNEST passing thickness on the swept grid -- or, "
+                            "if nothing passes, its best-scoring thickness (passed_all is then false). "
+                            "total_thickness_mm sums the layers. Thicknesses are grid points: no sub-grid "
+                            "refinement by design, so a finer thickness_grid_mm may find thinner passing "
+                            "designs. layers=1 sweeps every material; layers=2/3 feed the top singles by score "
+                            "into an exhaustive pair/triple sweep (same-family pairs skipped). This is the "
+                            "thinnest-design complement of screen_single_polymers (best score), "
+                            "robustness_screen (most fabrication-robust) and compare_stacks (head-to-head).")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1255,6 +1359,7 @@ TOOLS = {
     "stack_absorption_scan": stack_absorption_scan,
     "robustness_screen": robustness_screen,
     "compare_stacks": compare_stacks,
+    "min_thickness_screen": min_thickness_screen,
 }
 
 

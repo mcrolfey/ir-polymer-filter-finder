@@ -199,6 +199,20 @@ class CompareStacksIn(BaseModel):
     spectral_weighting: bool = True
 
 
+class MinThicknessScreenIn(BaseModel):
+    """Same flat arguments the min_thickness_screen tool takes, for the UI / scripts."""
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    thickness_grid_mm: list[float] | None = None
+    layers: int = 1
+    top_k: int = 5
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -430,6 +444,14 @@ def compare_stacks(body: CompareStacksIn):
     return _guard(tools.compare_stacks, body.stack_a_ids, body.stack_a_thicknesses_mm,
                   body.stack_b_ids, body.stack_b_thicknesses_mm, body.pass_bands_um, body.stop_bands_um,
                   body.min_pass_T, body.max_stop_T, body.sensor, body.light_source, body.spectral_weighting)
+
+
+@app.post("/api/min_thickness_screen")
+def min_thickness_screen(body: MinThicknessScreenIn):
+    """Thinnest designs that meet spec: minimum total thickness passing every band, thinnest first."""
+    return _guard(tools.min_thickness_screen, body.pass_bands_um, body.stop_bands_um,
+                  body.min_pass_T, body.max_stop_T, body.sensor, body.light_source, body.spectral_weighting,
+                  body.thickness_grid_mm, body.layers, body.top_k)
 
 
 @app.post("/chat")

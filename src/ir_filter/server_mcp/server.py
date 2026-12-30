@@ -12,7 +12,7 @@ from .. import tools
 INSTRUCTIONS = """IR filter screening: polymer resins, inorganic window crystals/glasses and bulk semiconductors. All numbers must come from these tools.
 Workflow: (get_current_filter_spec if the user means the UI form) or parse_filter_request -> (ask user if open_questions matter) -> screen_single_polymers
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
-thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> compare_stacks to put two candidate stacks head-to-head (per-band mean T, delta and winner, scores, total thicknesses) -> stack_scan to sweep a stack's thickness grid and pick the best combination
+thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> compare_stacks to put two candidate stacks head-to-head (per-band mean T, delta and winner, scores, total thicknesses) -> min_thickness_screen for the thinnest design that meets spec (thinnest passing thickness first, per material or pair/triple) -> stack_scan to sweep a stack's thickness grid and pick the best combination
 -> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> robustness_screen to screen the whole library for the single material that tolerates thickness error best -> stack_optimize to actively maximise the score for the chosen stack (coordinate ascent, with the optimisation trace) -> absorption_scan to map where that material
 transmits vs absorbs -> stack_absorption_scan to map where the STACK transmits vs absorbs (transparent windows / absorption bands) -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
@@ -231,6 +231,21 @@ def compare_stacks(stack_a_ids: list[str], stack_a_thicknesses_mm: list[float],
     return tools.compare_stacks(stack_a_ids, stack_a_thicknesses_mm, stack_b_ids, stack_b_thicknesses_mm,
                                 pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
                                 light_source, spectral_weighting)
+
+
+@mcp.tool()
+def min_thickness_screen(pass_bands_um: list[list[float]] | None = None,
+                         stop_bands_um: list[list[float]] | None = None,
+                         min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+                         sensor: str | None = None, light_source: str | None = None,
+                         spectral_weighting: bool = True,
+                         thickness_grid_mm: list[float] | None = None,
+                         layers: int = 1, top_k: int = 5) -> dict:
+    """Thinnest designs that meet spec: per material (layers=1) or pair/triple (layers=2/3), the
+    minimum total thickness on the swept grid that passes every band; each design keeps its
+    thinnest passing thickness and designs rank by (passes, thinner total, higher score)."""
+    return tools.min_thickness_screen(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                                      light_source, spectral_weighting, thickness_grid_mm, layers, top_k)
 
 
 def main() -> None:

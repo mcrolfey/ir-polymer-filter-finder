@@ -71,6 +71,10 @@ Rules:
   for robustness), call robustness_screen: it sweeps the thickness grid over every library material, scores
   each at its worst-case +/- delta_frac thickness error, and returns the most forgiving single sheets -- the
   whole-library complement of robustness_scan for a chosen stack.
+- When the user asks how THIN a design can be (or wants the thinnest sheet/stack that meets spec), call
+  min_thickness_screen: per material (layers=1) or pair/triple (layers=2/3) it keeps the thinnest PASSING
+  thickness on the swept grid and ranks designs by (passes, thinner total, higher score). Thicknesses are
+  grid points -- offer a finer thickness_grid_mm if the user needs thinner still.
 - When the user asks for the BEST thickness for a stack (actively maximise, not sample the grid), call
   stack_optimize: it does coordinate ascent over the grid -- each pass sweeps one layer's thickness, keeps the
   grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
@@ -239,6 +243,21 @@ _COMPARE_STACKS_PROPS = {
                      "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
     "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
 }
+_MIN_THICK_SCREEN_PROPS = {
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+    "thickness_grid_mm": {"type": "array", "items": {"type": "number"},
+                          "description": "Thicknesses (mm) to sweep, e.g. [0.05, 0.1, 0.2, 0.5, 1, 2]. "
+                          "Omit for the default dense thin-end grid 0.05-10 mm"},
+    "layers": {"type": "integer", "description": "1 = single sheet, 2 = pair, 3 = triple. Default 1"},
+    "top_k": {"type": "integer", "description": "Max candidates to return. Default 5"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -319,6 +338,12 @@ TOOL_SCHEMAS = [
          "band), plus scores, pass flags and total thicknesses. Answers 'stack A or stack B?' -- the "
          "head-to-head complement of compare_materials (single materials) and stack_explain (one stack's internals).",
          _COMPARE_STACKS_PROPS, ["stack_a_ids", "stack_a_thicknesses_mm", "stack_b_ids", "stack_b_thicknesses_mm"]),
+    _fn("min_thickness_screen", "Thinnest designs that meet spec: per material (layers=1) or pair/triple "
+         "(layers=2/3), the minimum total thickness on the swept grid that passes every band; each design "
+         "keeps its thinnest passing thickness and designs rank by (passes, thinner total, higher score). "
+         "Answers 'how thin can this spec get?' -- the thinnest-design complement of screen_single_polymers "
+         "(best score) and robustness_screen (most fabrication-robust).",
+         _MIN_THICK_SCREEN_PROPS, ["pass_bands_um"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"
