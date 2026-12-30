@@ -242,6 +242,21 @@ CATALOGUE = [
         ["MoTe2_Munkhbat-o.yml"], ["inorganic_window"], False),
     ("GAS-ZOTEV-O", "Gallium sulfide (GaS)", "III-VI semiconductor",
         ["GaS_Zotev-o.yml"], ["inorganic_window"], False),
+    # Chloride perovskite + low-iron glass + electrochromic oxide + mid-IR sulfate + thiophosphate.
+    # CsPbCl3 (Zhang, 0.52-1.69 um, n~1.8) completes the halide perovskite series; Optiwhite the
+    # low-iron commercial glass (Treharne, 0.3-1.5 um, n~1.52); WO3 (Kulikova, 0.37-1.0 um, n~2.1)
+    # the electrochromic oxide; CaSO4 (Querry gamma-ray, 2.5-2.76 um, n~1.5) the mid-IR sulfate;
+    # NiPS3 (Zotev, 0.78-1.0 um, n~3.1) the metal thiophosphate. Not polymers -> neat=False.
+    ("CSPBCL3-ZHANG", "Caesium lead chloride perovskite (CsPbCl3)", "halide perovskite",
+        ["CsPbCl3_Zhang.yml"], ["inorganic_window"], False),
+    ("OPTIWHITE-TREHARNE", "Pilkington Optiwhite low-iron glass", "low-iron glass",
+        ["Optiwhite_Treharne.yml"], ["inorganic_window"], False),
+    ("WO3-KULIKOVA", "Tungsten trioxide (WO3)", "transition-metal oxide",
+        ["WO3_Kulikova.yml"], ["inorganic_window"], False),
+    ("CASO4-QUERRY-G", "Calcium sulfate (CaSO4)", "sulfate",
+        ["CaSO4_Querry-gamma.yml"], ["inorganic_window"], False),
+    ("NIPS3-ZOTEV", "Nickel thiophosphate (NiPS3)", "metal thiophosphate",
+        ["NiPS3_Zotev.yml"], ["inorganic_window"], False),
 ]
 
 
@@ -253,13 +268,16 @@ def main() -> int:
         return 1
     lib = Library()
     for pid, name, family, files, flags, *extra in CATALOGUE:
-        if any(f.endswith("_Zhang.yml") or "_Zhang-" in f for f in files):
-            # Zhang et al. sample 2-20 µm at ~0.04 µm: narrow C-H peaks are smeared, so
-            # strong-band blocking is underestimated there.
-            flags = [*flags, "coarse_ir_sampling_above_2um"]
         neat = extra[0] if extra else True
         s = read_refractiveindex([RAW / f for f in files], polymer_id=pid, name=name, family=family,
                                  extra_flags=flags, neat_polymer=neat)
+        if (s.coverage_um[1] > 2.0
+                and any(f.endswith("_Zhang.yml") or "_Zhang-" in f for f in files)):
+            # Zhang et al. sample 2-20 µm at ~0.04 µm: narrow C-H peaks are smeared, so
+            # strong-band blocking is underestimated there. Coverage-aware on purpose: only
+            # spectra that actually reach above 2 µm carry the note (CsPbCl3_Zhang.yml is a
+            # different Zhang -- perovskites, 0.52-1.69 µm, dense sampling).
+            s.flags = [*s.flags, "coarse_ir_sampling_above_2um"]
         lib.add(s)
         lo, hi = s.coverage_um
         print(f"{pid:22s} {lo:6.3f}-{hi:6.2f} um  n={s.refractive_index}")

@@ -161,6 +161,15 @@ DATASETS = [
     ("Sc2O3_Belosludtsev.yml", "main/Sc2O3/nk/Belosludtsev.yml"),
     ("MoTe2_Munkhbat-o.yml", "main/MoTe2/nk/Munkhbat-o.yml"),
     ("GaS_Zotev-o.yml", "main/GaS/nk/Zotev-o.yml"),
+    # Round-11 windows: CsPbCl3 (0.52-1.69 um, n~1.8) the chloride perovskite; Optiwhite
+    # low-iron glass (0.3-1.5 um, n~1.52); WO3 (0.37-1.0 um, n~2.1) the electrochromic oxide;
+    # CaSO4 (2.5-2.76 um, n~1.5) the mid-IR sulfate; NiPS3 (0.78-1.0 um, n~3.1) the
+    # thiophosphate. Not polymers -> neat=False.
+    ("CsPbCl3_Zhang.yml", "other/perovskite/CsPbCl3/nk/Zhang.yml"),
+    ("Optiwhite_Treharne.yml", "glass/misc/Pilkington-Optiwhite/nk/Treharne.yml"),
+    ("WO3_Kulikova.yml", "main/WO3/nk/Kulikova.yml"),
+    ("CaSO4_Querry-gamma.yml", "main/CaSO4/nk/Querry-gamma.yml"),
+    ("NiPS3_Zotev.yml", "main/NiPS3/nk/Zotev.yml"),
 ]
 
 
