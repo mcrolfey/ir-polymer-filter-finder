@@ -1615,6 +1615,95 @@ def thickness_quantise(polymer_ids: list[str], thicknesses_mm: list[float], step
                             "nominal thickness).")}
 
 
+def band_feasibility(pass_bands_um: list[list[float]] | None = None,
+                     stop_bands_um: list[list[float]] | None = None,
+                     min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+                     thicknesses_mm: list[float] | None = None, light_source: str | None = None,
+                     spectral_weighting: bool = True, top_k: int = 3) -> dict:
+    """Which of my bands can a single sheet do at all?
+
+    The screens rank whole designs; this asks the per-band question instead. For every spec band it
+    sweeps the whole calibrated library on the thickness grid and reports, for that band alone, the
+    best mean T any single material reaches (with its best thickness), how many materials meet the
+    band on their own, and the band's best margin. The hardest band -- the one with the fewest
+    meeting materials, then the smallest margin -- is flagged: when a combined spec fails, that is
+    usually the band to relax or the reason to stack. Bands are judged independently (the per-band
+    bests need not be the same sheet), so 'achievable alone' per band does not imply the whole spec
+    passes in one layer.
+    """
+    lib = get_library()
+    if not (pass_bands_um or stop_bands_um):
+        return {"error": "Give at least one pass or stop band: feasibility is per spec band"}
+    try:
+        fs = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, thicknesses_mm,
+                        light_source=light_source, spectral_weighting=spectral_weighting)
+        top_k = max(1, int(top_k))
+    except ValueError as e:
+        return {"error": str(e)}
+    bands = [*fs.pass_bands, *fs.stop_bands]
+    sensor_w, source = (fs.sensor, fs.light_source) if fs.spectral_weighting else (None, None)
+    pool = [s for s in lib.all() if s.calibrated]
+    best: dict[int, dict] = {i: {} for i in range(len(bands))}
+    for s in pool:
+        for d in fs.thicknesses_mm:
+            tr = sheet_transmission(s, d, fs.include_fresnel)
+            for i, band in enumerate(bands):
+                b = band_metrics(tr, band, sensor_w, source)
+                if b.mean_T is None:
+                    continue
+                cur = best[i].get(s.polymer_id)
+                # Pass bands keep each material's HIGHEST mean_T, stop bands its LOWEST.
+                if cur is None or ((b.mean_T > cur[0]) if i < len(fs.pass_bands) else (b.mean_T < cur[0])):
+                    best[i][s.polymer_id] = (b.mean_T, d, b)
+    out_bands = []
+    for i, band in enumerate(bands):
+        kind = "pass" if i < len(fs.pass_bands) else "stop"
+        req = band.min_mean_T if kind == "pass" else band.max_mean_T
+        ranked = sorted(best[i].items(),
+                        key=lambda kv: (kv[1][2].passed, (kv[1][0] - req) if kind == "pass"
+                                        else (req - kv[1][0]), -kv[1][1]),
+                        reverse=True)  # ties: thinner sheet first (less material)
+        entry_list = []
+        for pid, (mean_t, d, b) in ranked[:top_k]:
+            s = lib.get(pid)
+            entry = {"polymer_id": pid, "name": s.name, "family": s.family, "thickness_mm": d,
+                     "mean_T": b.mean_T, "coverage": b.coverage, "meets": b.passed}
+            if b.note:
+                entry["note"] = b.note
+            entry_list.append(entry)
+        meeting = sum(1 for (_, _, b) in best[i].values() if b.passed)
+        margin = round(entry_list[0]["mean_T"] - req, 4) if kind == "pass" and entry_list else \
+            (round(req - entry_list[0]["mean_T"], 4) if entry_list else None)
+        out_bands.append({"kind": kind, "band_um": [band.low_um, band.high_um],
+                          "required": f"mean T {'>=' if kind == 'pass' else '<='} {req}",
+                          "achievable_alone": meeting > 0, "materials_meeting": meeting,
+                          "best_margin": margin, "best": entry_list})
+    hardest = min(range(len(out_bands)),
+                  key=lambda i: (out_bands[i]["materials_meeting"],
+                                 out_bands[i]["best_margin"] if out_bands[i]["best_margin"] is not None else -9e9))
+    return {"bands": out_bands, "hardest_band_index": hardest,
+            "hardest_band_um": out_bands[hardest]["band_um"],
+            "all_bands_alone": all(b["achievable_alone"] for b in out_bands),
+            "materials_considered": len(pool),
+            "thicknesses_tested_mm": fs.thicknesses_mm,
+            "sensor_check": _with_gate(fs),
+            "how_to_read": ("For each spec band, every calibrated library material was evaluated on "
+                            "thicknesses_tested_mm and only its best result for THAT band is kept "
+                            "(bands are judged independently: the per-band bests need not be one "
+                            "sheet). best lists the top materials for the band with their best "
+                            "thickness and mean_T (sensor-weighted like the screens); meets says "
+                            "whether that entry satisfies the band's requirement on its own (full "
+                            "coverage, calibrated data). materials_meeting counts all materials that "
+                            "meet the band; achievable_alone is whether any single sheet does. "
+                            "best_margin is the winner's distance from the requirement (pass: "
+                            "mean_T - required; stop: required - mean_T; negative = does not meet). "
+                            "hardest_band_index flags the band with the fewest meeting materials "
+                            "(then the smallest margin) -- when a combined spec fails, that band is "
+                            "the one to relax, or the reason to stack: feed its band to "
+                            "evaluate_stacked_filters. 'achievable_alone' per band does NOT imply the "
+                            "whole spec passes in one layer.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1637,6 +1726,7 @@ TOOLS = {
     "min_thickness_screen": min_thickness_screen,
     "edge_steepness": edge_steepness,
     "thickness_quantise": thickness_quantise,
+    "band_feasibility": band_feasibility,
 }
 
 

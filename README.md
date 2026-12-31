@@ -219,6 +219,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `min_thickness_screen` | Thinnest designs that meet spec: per material (or pair/triple) the minimum total thickness on the swept grid that passes every band, thinnest-first (how thin can this spec get?) |
 | `edge_steepness` | How cleanly a material or stack cuts: every major transmission transition with its edge wavelength, 90-10% transition width and a sharp / moderate / gradual class (how sharp is this cutoff?) |
 | `thickness_quantise` | Snap a chosen design's thicknesses to manufacturable sheet stock: per-layer snap deltas, the score the snap costs, and single-step recovery fixes when the snapped design fails (what is the nearest stock design?) |
+| `band_feasibility` | Per spec band, which single sheet can do it: sweeps the whole calibrated library and reports the best material for each band alone (with its best thickness), how many materials meet the band, the band's best margin, and flags the hardest band (which band is the bottleneck?) |
 
 **Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
 *"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
@@ -533,6 +534,7 @@ at http://127.0.0.1:8000/docs.
 | `POST` | `/api/min_thickness_screen` | Thinnest designs that meet spec: minimum total thickness passing every band, thinnest-first |
 | `POST` | `/api/edge_steepness` | How cleanly the material or stack cuts: every major transmission transition with edge wavelength, 90-10% width and steepness class |
 | `POST` | `/api/thickness_quantise` | Snap the design's thicknesses to stock steps, re-evaluate against the spec: per-layer deltas, score cost and single-step recovery options |
+| `POST` | `/api/band_feasibility` | Per spec band, the best single material's mean T (with its best thickness), how many materials meet the band alone and the band's best margin; hardest band flagged |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
 | `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
 | `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |

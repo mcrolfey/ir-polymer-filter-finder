@@ -14,7 +14,7 @@ Workflow: (get_current_filter_spec if the user means the UI form) or parse_filte
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
 thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> compare_stacks to put two candidate stacks head-to-head (per-band mean T, delta and winner, scores, total thicknesses) -> min_thickness_screen for the thinnest design that meets spec (thinnest passing thickness first, per material or pair/triple) -> stack_scan to sweep a stack's thickness grid and pick the best combination
 -> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> robustness_screen to screen the whole library for the single material that tolerates thickness error best -> stack_optimize to actively maximise the score for the chosen stack (coordinate ascent, with the optimisation trace) -> absorption_scan to map where that material
-transmits vs absorbs -> stack_absorption_scan to map where the STACK transmits vs absorbs (transparent windows / absorption bands) -> edge_steepness to measure how cleanly the design cuts (edge wavelengths, 90-10% widths, sharp / moderate / gradual classes) -> thickness_quantise to snap a design's thicknesses to manufacturable sheet stock (per-layer deltas, score cost, single-step recovery options) -> inspect_polymer_spectrum for details.
+transmits vs absorbs -> stack_absorption_scan to map where the STACK transmits vs absorbs (transparent windows / absorption bands) -> edge_steepness to measure how cleanly the design cuts (edge wavelengths, 90-10% widths, sharp / moderate / gradual classes) -> thickness_quantise to snap a design's thicknesses to manufacturable sheet stock (per-layer deltas, score cost, single-step recovery options) -> band_feasibility to find which spec band is hardest for a single sheet (per-band best material, meeting count, hardest-band flag) -> inspect_polymer_spectrum for details.
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
@@ -269,6 +269,19 @@ def thickness_quantise(polymer_ids: list[str], thicknesses_mm: list[float],
     recovery options."""
     return tools.thickness_quantise(polymer_ids, thicknesses_mm, steps_mm, pass_bands_um, stop_bands_um,
                                     min_pass_T, max_stop_T, sensor, light_source, spectral_weighting, top_k)
+
+
+@mcp.tool()
+def band_feasibility(pass_bands_um: list[list[float]] | None = None,
+                     stop_bands_um: list[list[float]] | None = None, min_pass_T: float = 0.7,
+                     max_stop_T: float = 0.01, sensor: str | None = None,
+                     thicknesses_mm: list[float] | None = None, light_source: str | None = None,
+                     spectral_weighting: bool = True, top_k: int = 3) -> dict:
+    """Per spec band, the best mean T any single calibrated material reaches (with its best
+    thickness), how many materials meet the band alone and the band's best margin; the
+    hardest band (fewest meeting materials, then smallest margin) is flagged."""
+    return tools.band_feasibility(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor,
+                                  thicknesses_mm, light_source, spectral_weighting, top_k)
 
 
 def main() -> None:

@@ -83,6 +83,11 @@ Rules:
   manufacturable steps), call thickness_quantise: each layer snaps to the nearest stock step, the snapped
   design is re-evaluated against the spec, and it reports the per-layer snap deltas, the score the snap
   costs, and -- when the snap breaks a band -- the cheapest single-step neighbour fixes.
+- When the user asks which of their bands a SINGLE sheet can do at all (or which band is the bottleneck),
+  call band_feasibility: for every spec band it sweeps the whole calibrated library and reports the best
+  single material for that band alone (with its best thickness), how many materials meet the band, the
+  band's best margin, and flags the hardest band -- the one to relax, or the reason to stack, when a
+  combined spec fails.
 - When the user asks for the BEST thickness for a stack (actively maximise, not sample the grid), call
   stack_optimize: it does coordinate ascent over the grid -- each pass sweeps one layer's thickness, keeps the
   grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
@@ -296,6 +301,9 @@ _QUANTISE_PROPS = {
     "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
     "top_k": {"type": "integer", "description": "Max recovery designs to return. Default 3"},
 }
+_BAND_FEAS_PROPS = _SPEC_PROPS | {
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -395,6 +403,14 @@ TOOL_SCHEMAS = [
          "-- the manufacturability last mile after min_thickness_screen (thinnest on the grid) and "
          "stack_optimize (best nominal).",
          _QUANTISE_PROPS, ["polymer_ids", "thicknesses_mm"]),
+    _fn("band_feasibility", "Which of my bands can a single sheet do at all? For every spec band it sweeps "
+         "the whole calibrated library on the thickness grid and reports, per band, the best mean T any "
+         "single material reaches (with its best thickness), how many materials meet the band on their own "
+         "and the band's best margin; the hardest band (fewest meeting materials, then smallest margin) is "
+         "flagged. Bands are judged independently, so 'achievable alone' per band does not imply the whole "
+         "spec passes in one layer. Answers 'which band is the bottleneck?' -- the per-band complement of "
+         "screen_single_polymers (whole-design ranking).",
+         _BAND_FEAS_PROPS, []),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

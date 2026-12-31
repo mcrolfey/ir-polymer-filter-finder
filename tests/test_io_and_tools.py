@@ -89,7 +89,8 @@ def test_tools_are_json_serialisable():
                 tools.edge_steepness(["SYN-SP1"], [0.5]),
                 tools.edge_steepness(["SYN-LWIR", "SYN-SP1"], [1.0, 0.5]),
                 tools.thickness_quantise(["SYN-LWIR"], [1.1], steps_mm=[0.5, 1.0, 2.0],
-                                         stop_bands_um=[[3.35, 3.55]])):
+                                         stop_bands_um=[[3.35, 3.55]]),
+                tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]])):
         json.dumps(out, allow_nan=False)
 
 
@@ -696,3 +697,43 @@ def test_thickness_quantise_stack_and_errors():
     assert "error" in tools.thickness_quantise(["SYN-LWIR"], [1.0])  # no band: nothing to evaluate against
     bad = tools.thickness_quantise(["NOPE"], [1.0], stop_bands_um=[[3.4, 3.5]])
     assert "error" in bad and "did_you_mean" in bad
+
+
+def test_band_feasibility_per_band_best():
+    out = tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]])
+    assert "error" not in out
+    assert out["thicknesses_tested_mm"] == [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0]
+    pb, sb = out["bands"]
+    assert pb["kind"] == "pass" and pb["band_um"] == [0.4, 1.0] and pb["required"] == "mean T >= 0.7"
+    assert pb["achievable_alone"] is True and pb["materials_meeting"] == 3
+    assert pb["best_margin"] == pytest.approx(0.2216)  # winner 0.9216 vs required 0.7
+    assert {e["polymer_id"] for e in pb["best"]} == {"SYN-SP1", "SYN-CLR", "SYN-LWIR"}
+    assert all(e["mean_T"] == pytest.approx(0.9216) and e["meets"] for e in pb["best"])
+    # SYN-SP1 blocks everything past its short-pass edge: the perfect single-sheet stopper.
+    assert sb["kind"] == "stop" and sb["band_um"] == [3.35, 3.55] and sb["required"] == "mean T <= 0.01"
+    assert sb["best"][0]["polymer_id"] == "SYN-SP1" and sb["best"][0]["thickness_mm"] == 2.0
+    assert sb["best"][0]["mean_T"] == pytest.approx(0.0, abs=1e-4) and sb["best"][0]["meets"] is True
+    assert sb["materials_meeting"] == 3 and sb["best_margin"] == pytest.approx(0.01)
+    assert out["all_bands_alone"] is True and out["materials_considered"] == 4
+    # Both bands have three meeting materials; the stop band's smaller margin makes it the hardest.
+    assert out["hardest_band_index"] == 1 and out["hardest_band_um"] == [3.35, 3.55]
+
+
+def test_band_feasibility_nobody_band_and_errors():
+    # No demo sheet reaches mean T 0.95 in the visible: the band is unreachable alone, margin negative.
+    out = tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], min_pass_T=0.95)
+    b = out["bands"][0]
+    assert b["achievable_alone"] is False and b["materials_meeting"] == 0
+    assert b["best_margin"] == pytest.approx(-0.0284)  # best sheet 0.9216, short by 0.0284
+    assert all(not e["meets"] for e in b["best"])
+    assert out["all_bands_alone"] is False and out["hardest_band_index"] == 0
+    # Mixed spec: the unreachable band is flagged hardest (zero meeting materials beats any margin).
+    mixed = tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]], min_pass_T=0.95)
+    assert mixed["hardest_band_index"] == 0 and mixed["hardest_band_um"] == [0.4, 1.0]
+    assert mixed["all_bands_alone"] is False
+    # errors: no band at all, malformed band; reversed bands are sorted, not an error; top_k clamps to 1.
+    assert "error" in tools.band_feasibility()
+    assert "error" in tools.band_feasibility(pass_bands_um=[[1.0]])
+    rev = tools.band_feasibility(pass_bands_um=[[1.0, 0.5]])
+    assert rev["bands"][0]["band_um"] == [0.5, 1.0]
+    assert len(tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], top_k=0)["bands"][0]["best"]) == 1
