@@ -87,7 +87,9 @@ def test_tools_are_json_serialisable():
                 tools.min_thickness_screen(layers=2, thickness_grid_mm=[0.5, 1.0], **spec),
                 tools.edge_steepness(["SYN-LWIR"], [1.0]),
                 tools.edge_steepness(["SYN-SP1"], [0.5]),
-                tools.edge_steepness(["SYN-LWIR", "SYN-SP1"], [1.0, 0.5])):
+                tools.edge_steepness(["SYN-LWIR", "SYN-SP1"], [1.0, 0.5]),
+                tools.thickness_quantise(["SYN-LWIR"], [1.1], steps_mm=[0.5, 1.0, 2.0],
+                                         stop_bands_um=[[3.35, 3.55]])):
         json.dumps(out, allow_nan=False)
 
 
@@ -636,4 +638,61 @@ def test_edge_steepness_errors():
     assert "error" in tools.edge_steepness(["SYN-LWIR"], [])                       # length mismatch
     assert "error" in tools.edge_steepness(["SYN-LWIR"], [0.0])                    # non-positive
     bad = tools.edge_steepness(["NOPE"], [1.0])
+    assert "error" in bad and "did_you_mean" in bad
+
+
+def test_thickness_quantise_snap_and_deltas():
+    out = tools.thickness_quantise(["SYN-CLR"], [1.03], steps_mm=[0.1, 0.5, 1.0, 2.0],
+                                   pass_bands_um=[[0.4, 1.0]])
+    assert "error" not in out
+    lay = out["layers"][0]
+    assert lay["polymer_id"] == "SYN-CLR" and lay["requested_mm"] == 1.03 and lay["stock_mm"] == 1.0
+    assert lay["delta_mm"] == pytest.approx(-0.03)
+    assert lay["delta_pct"] == pytest.approx(-2.91, abs=0.01)
+    assert out["total_mm"] == {"requested": 1.03, "stock": 1.0}
+    assert out["worst_layer"] == "SYN-CLR" and out["still_passes"] is True
+    assert out["score_loss"] == pytest.approx(0.0, abs=1e-4)  # wide margin: the snap costs nothing
+    assert out["recovery"] == []                              # the snapped design still passes
+    # equidistant ties go to the thinner step; the default stock list applies when steps_mm is omitted
+    tie = tools.thickness_quantise(["SYN-CLR"], [0.5], steps_mm=[0.4, 0.6], pass_bands_um=[[0.4, 1.0]])
+    assert tie["layers"][0]["stock_mm"] == 0.4
+    dflt = tools.thickness_quantise(["SYN-CLR"], [0.93], pass_bands_um=[[0.4, 1.0]])
+    assert dflt["layers"][0]["stock_mm"] == 1.0 and dflt["stock_steps_mm"] == tools.DEFAULT_STOCK_MM
+
+
+def test_thickness_quantise_loss_and_recovery():
+    # stop band: 1.1 mm requested snaps to 1.0 mm -- weaker blocking, the score drops, and the snapped
+    # design fails; one step up (2.0 mm) blocks enough and passes: the recovery option.
+    out = tools.thickness_quantise(["SYN-LWIR"], [1.1], steps_mm=[0.5, 1.0, 2.0],
+                                   stop_bands_um=[[3.35, 3.55]])
+    assert out["layers"][0]["stock_mm"] == 1.0 and out["still_passes"] is False
+    assert out["score_loss"] == pytest.approx(0.1413, abs=0.001)
+    assert out["requested"]["passed_all"] is False and out["quantised"]["passed_all"] is False
+    assert out["recovery"] and out["recovery"][0]["change_layer"] == "SYN-LWIR"
+    assert out["recovery"][0]["move"] == "+1 step" and out["recovery"][0]["thicknesses_mm"] == [2.0]
+    assert out["recovery"][0]["score"] == 1.0
+    # a barely-moving snap: tiny loss, no recovery -- even the neighbour steps miss the tight band
+    thin = tools.thickness_quantise(["SYN-LWIR"], [0.62], steps_mm=[0.5, 1.0, 2.0],
+                                    stop_bands_um=[[3.35, 3.55]], max_stop_T=0.005)
+    assert thin["layers"][0]["stock_mm"] == 0.5 and thin["still_passes"] is False
+    assert thin["score_loss"] == pytest.approx(0.0007, abs=0.0005) and thin["recovery"] == []
+
+
+def test_thickness_quantise_stack_and_errors():
+    # two layers, both already on stock: the saturated SP1 band fails pessimistically (mean_T 1.0),
+    # and thickening SP1 to its reference (1.0 mm) clears it -- the recovery option.
+    st = tools.thickness_quantise(["SYN-LWIR", "SYN-SP1"], [1.0, 0.5], steps_mm=[0.5, 1.0, 2.0],
+                                  stop_bands_um=[[3.35, 3.55]])
+    assert [l["stock_mm"] for l in st["layers"]] == [1.0, 0.5]
+    assert st["total_mm"] == {"requested": 1.5, "stock": 1.5} and st["still_passes"] is False
+    assert st["score_loss"] == pytest.approx(0.0, abs=1e-4)
+    assert [(r["change_layer"], r["move"], r["thicknesses_mm"]) for r in st["recovery"]] == \
+        [("SYN-SP1", "+1 step", [1.0, 1.0])]
+    # errors: empty / mismatched / non-positive, no usable steps, no band, unknown id
+    assert "error" in tools.thickness_quantise([], [1.0], stop_bands_um=[[3.4, 3.5]])
+    assert "error" in tools.thickness_quantise(["SYN-LWIR"], [], stop_bands_um=[[3.4, 3.5]])
+    assert "error" in tools.thickness_quantise(["SYN-LWIR"], [0.0], stop_bands_um=[[3.4, 3.5]])
+    assert "error" in tools.thickness_quantise(["SYN-LWIR"], [1.0], steps_mm=[0.0], stop_bands_um=[[3.4, 3.5]])
+    assert "error" in tools.thickness_quantise(["SYN-LWIR"], [1.0])  # no band: nothing to evaluate against
+    bad = tools.thickness_quantise(["NOPE"], [1.0], stop_bands_um=[[3.4, 3.5]])
     assert "error" in bad and "did_you_mean" in bad

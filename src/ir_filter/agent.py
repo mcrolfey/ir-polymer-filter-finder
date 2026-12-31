@@ -79,6 +79,10 @@ Rules:
   edge_steepness: for one material or a stack it lists every major transmission transition with its edge
   wavelength, 90-10% width and a sharp / moderate / gradual class -- a band just past a sharp edge needs
   little guard band, a gradual edge (overtone tails, band-edge tails) needs margin.
+- When the user asks whether a chosen design can be made from stock (or wants its thicknesses snapped to
+  manufacturable steps), call thickness_quantise: each layer snaps to the nearest stock step, the snapped
+  design is re-evaluated against the spec, and it reports the per-layer snap deltas, the score the snap
+  costs, and -- when the snap breaks a band -- the cheapest single-step neighbour fixes.
 - When the user asks for the BEST thickness for a stack (actively maximise, not sample the grid), call
   stack_optimize: it does coordinate ascent over the grid -- each pass sweeps one layer's thickness, keeps the
   grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
@@ -273,6 +277,25 @@ _EDGE_STEEPNESS_PROPS = {
     "min_contrast": {"type": "number", "description": "Minimum plateau-level difference (0-1) for a "
                      "junction to count as an edge. Default 0.25"},
 }
+_QUANTISE_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "One material, or a stack's layers in order; exact ids from find_polymers "
+                                   "or a screening result"},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                       "description": "One thickness (mm) per layer, same order as polymer_ids"},
+    "steps_mm": {"type": "array", "items": {"type": "number"},
+                 "description": "Manufacturable sheet thicknesses (mm) to snap to, e.g. [0.1, 0.2, 0.25, 0.5, 1]. "
+                                "Omit for the default common-stock list, 0.05-5 mm"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+    "top_k": {"type": "integer", "description": "Max recovery designs to return. Default 3"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -365,6 +388,13 @@ TOOL_SCHEMAS = [
          "Answers 'how sharp is this cutoff?' -- the quality complement of absorption_scan / "
          "stack_absorption_scan (where the design cuts).",
          _EDGE_STEEPNESS_PROPS, ["polymer_ids", "thicknesses_mm"]),
+    _fn("thickness_quantise", "Can this design be bought or cut from stock? Snaps each layer's thickness "
+         "to the nearest manufacturable sheet step, re-evaluates the snapped design against the spec, and "
+         "reports the per-layer snap deltas, the score the snap costs, and -- when the snapped design "
+         "fails -- the cheapest single-step neighbour fixes. Answers 'what is the nearest stock design?' "
+         "-- the manufacturability last mile after min_thickness_screen (thinnest on the grid) and "
+         "stack_optimize (best nominal).",
+         _QUANTISE_PROPS, ["polymer_ids", "thicknesses_mm"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

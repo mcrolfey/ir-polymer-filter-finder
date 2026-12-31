@@ -221,6 +221,21 @@ class EdgeSteepnessIn(BaseModel):
     min_contrast: float = 0.25
 
 
+class ThicknessQuantiseIn(BaseModel):
+    """Same flat arguments the thickness_quantise tool takes, for the UI / scripts."""
+    polymer_ids: list[str] = Field(default_factory=list)
+    thicknesses_mm: list[float] = Field(default_factory=list)
+    steps_mm: list[float] | None = None
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    top_k: int = 3
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -467,6 +482,14 @@ def edge_steepness(body: EdgeSteepnessIn):
     """How cleanly the material or stack cuts: every major transmission transition with edge wavelength, 90-10% width and steepness class."""
     return _guard(tools.edge_steepness, body.polymer_ids, body.thicknesses_mm,
                   body.t_threshold, body.min_contrast)
+
+
+@app.post("/api/thickness_quantise")
+def thickness_quantise(body: ThicknessQuantiseIn):
+    """Snap the design's thicknesses to stock steps, re-evaluate against the spec: per-layer deltas, score cost and single-step recovery options."""
+    return _guard(tools.thickness_quantise, body.polymer_ids, body.thicknesses_mm, body.steps_mm,
+                  body.pass_bands_um, body.stop_bands_um, body.min_pass_T, body.max_stop_T, body.sensor,
+                  body.light_source, body.spectral_weighting, body.top_k)
 
 
 @app.post("/chat")

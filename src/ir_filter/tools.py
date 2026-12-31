@@ -1518,6 +1518,103 @@ def edge_steepness(polymer_ids: list[str], thicknesses_mm: list[float],
                             "how cleanly.")}
 
 
+DEFAULT_STOCK_MM = [0.05, 0.1, 0.125, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75,
+                    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]  # common sheet stock, mm
+
+
+def thickness_quantise(polymer_ids: list[str], thicknesses_mm: list[float], steps_mm: list[float] | None = None,
+                       pass_bands_um: list[list[float]] | None = None, stop_bands_um: list[list[float]] | None = None,
+                       min_pass_T: float = 0.7, max_stop_T: float = 0.01, sensor: str | None = None,
+                       light_source: str | None = None, spectral_weighting: bool = True, top_k: int = 3) -> dict:
+    """Can this design be bought or cut from stock?
+
+    The screens and optimisers pick thicknesses on a swept grid; real sheets come in stock steps.
+    This snaps each layer of a chosen design to the nearest manufacturable thickness (ties go to the
+    thinner step -- less material), re-evaluates the snapped design against the spec, and reports the
+    per-layer snap deltas, the score the snap costs (negative if the snap happened to help) and, when
+    the snapped design fails, the cheapest single-step neighbour fixes: one layer moved one stock step
+    up or down, all others unchanged. Complements min_thickness_screen (thinnest on the swept grid)
+    and stack_optimize (best nominal): this is the manufacturability last mile.
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    if len(thicknesses_mm) != len(polymer_ids):
+        return {"error": "thicknesses_mm must match polymer_ids length"}
+    if any(d <= 0 for d in thicknesses_mm):
+        return {"error": "thicknesses_mm must be positive thicknesses (mm)"}
+    steps = sorted({float(s) for s in (steps_mm or DEFAULT_STOCK_MM) if s > 0})
+    if not steps:
+        return {"error": "steps_mm must contain at least one positive thickness (mm)"}
+    if not (pass_bands_um or stop_bands_um):
+        return {"error": "Give at least one pass or stop band: the snap is only meaningful against a spec"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, None,
+                      light_source=light_source, spectral_weighting=spectral_weighting)
+
+    def evaluate(ds: list[float]):
+        trs = [sheet_transmission(s, d) for s, d in zip(specs, ds)]
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+        return _evaluate(tr, spec, specs, list(ds))
+
+    snapped = [min(steps, key=lambda s: (abs(s - d), s)) for d in thicknesses_mm]  # ties -> thinner step
+    try:
+        r_req = evaluate(list(thicknesses_mm))
+        r_q = evaluate(snapped)
+    except ValueError as e:  # no shared wavelength coverage for this stack
+        return {"error": str(e)}
+    layers = [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+               "requested_mm": float(d), "stock_mm": float(sn),
+               "delta_mm": round(sn - d, 4), "delta_pct": round(100.0 * (sn - d) / d, 2)}
+              for s, d, sn in zip(specs, thicknesses_mm, snapped)]
+    worst = max(range(len(layers)), key=lambda i: abs(layers[i]["delta_pct"]))
+    recovery: list[dict] = []
+    if not r_q.passed_all:
+        for i in range(len(snapped)):
+            j = steps.index(snapped[i])
+            for jj, move in ((j - 1, "-1 step"), (j + 1, "+1 step")):
+                if 0 <= jj < len(steps):
+                    ds = list(snapped)
+                    ds[i] = steps[jj]
+                    r = evaluate(ds)
+                    if r.passed_all:
+                        recovery.append({"change_layer": specs[i].polymer_id, "move": move,
+                                         "thicknesses_mm": ds, "score": r.score,
+                                         "bands": _compact(r)["bands"]})
+        recovery.sort(key=lambda r: r["score"], reverse=True)
+        recovery = recovery[:max(1, top_k)]
+    return {"layers": layers, "stock_steps_mm": steps,
+            "total_mm": {"requested": round(sum(thicknesses_mm), 4), "stock": round(sum(snapped), 4)},
+            "requested": _compact(r_req), "quantised": _compact(r_q),
+            "score_loss": round(r_req.score - r_q.score, 4),
+            "worst_layer": layers[worst]["polymer_id"],
+            "still_passes": r_q.passed_all,
+            "recovery": recovery,
+            "confidence": r_q.confidence.value,
+            "sensor_check": _with_gate(spec),
+            "how_to_read": ("Each layer's thickness is snapped to the nearest entry in stock_steps_mm "
+                            "(ties go to the thinner step -- less material); thicknesses outside the list "
+                            "snap to the nearest end. layers reports requested_mm, stock_mm and the "
+                            "per-layer delta (delta_mm, delta_pct); worst_layer is the largest relative "
+                            "move. requested / quantised are the design before and after the snap, "
+                            "evaluated against the spec in the screening tools' compact band format; "
+                            "score_loss = requested score - quantised score (negative if the snap "
+                            "happened to help). still_passes says whether the snapped design passes "
+                            "every band. recovery (only when the snapped design fails) lists the "
+                            "cheapest fixes: one layer moved one stock step up or down, "
+                            "all others unchanged, ranked by score. steps_mm is sorted and de-duplicated "
+                            "internally. The manufacturability complement of "
+                            "min_thickness_screen (thinnest on the swept grid) and stack_optimize (best "
+                            "nominal thickness).")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1539,6 +1636,7 @@ TOOLS = {
     "compare_stacks": compare_stacks,
     "min_thickness_screen": min_thickness_screen,
     "edge_steepness": edge_steepness,
+    "thickness_quantise": thickness_quantise,
 }
 
 
