@@ -288,6 +288,27 @@ CATALOGUE = [
         ["BDNL4_Lightpath.yml"], ["inorganic_window"], False),
     ("DIAMOND-CRYSTRAN", "Diamond", "carbon crystal",
         ["Diamond_Crystran.yml"], ["inorganic_window"], False),
+    # Round-14: more vendor-spec materials with full tabulated n AND k tables. KRS-6 (Crystran,
+    # TlBr0.40Cl0.60, 0.38-22.2 um, n~2.33) the KRS-5 sibling mixed-halide LWIR window; GLS
+    # (Crystran, gallium lanthanum sulphide, 0.5-10.6 um, n~2.52) the arsenic-free chalcogenide
+    # glass; AMTIR-6 (AMI, 0.64-8 um, n~2.4) another AMI chalcogenide glass; and the classic
+    # uniaxial o-rays from the Crystran handbook: calcite (CaCO3, 0.19-5.5 um, stored n~1.65),
+    # LaF3 (0.26-15 um, n~1.64, the low-index far-IR fluoride) and quartz (crystalline SiO2,
+    # 0.19-5 um, stored n~1.63 -- a UV-weighted median; the IR values run ~1.52). The Schott
+    # IRG2x, Vitron IGx, AMTIR-2/3, ZBLAN, BGG and BD-6 specs are formula-n
+    # only (no tabulated k) and cannot give absorption -- left out. None are polymers -> neat=False.
+    ("KRS6-CRYSTRAN", "KRS-6 (thallium bromo-chloride)", "mixed halide",
+        ["KRS6_Crystran.yml"], ["inorganic_window"], False),
+    ("GLS-CRYSTRAN", "GLS gallium lanthanum sulphide glass", "chalcogenide glass",
+        ["GLS_Crystran.yml"], ["inorganic_window"], False),
+    ("AMTIR6-AMI", "AMTIR-6 chalcogenide glass", "chalcogenide glass",
+        ["AMTIR6_AMI.yml"], ["inorganic_window"], False),
+    ("CALCITE-O-CRYSTRAN", "Calcite (CaCO3), o-ray", "carbonate",
+        ["Calcite-o_Crystran.yml"], ["inorganic_window"], False),
+    ("LAF3-O-CRYSTRAN", "Lanthanum fluoride (LaF3), o-ray", "fluoride crystal",
+        ["LaF3-o_Crystran.yml"], ["inorganic_window"], False),
+    ("QUARTZ-O-CRYSTRAN", "Quartz (crystalline SiO2), o-ray", "quartz crystal",
+        ["Quartz-o_Crystran.yml"], ["inorganic_window"], False),
 ]
 
 

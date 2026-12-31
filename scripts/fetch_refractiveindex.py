@@ -192,6 +192,21 @@ DATASETS = [
     ("AMTIR1_AMI.yml", "specs/ami/infrared/AMTIR-1.yml"),
     ("BDNL4_Lightpath.yml", "specs/lightpath/infrared/BDNL4.yml"),
     ("Diamond_Crystran.yml", "specs/crystran/optical/diamond.yml"),
+    # Round-14: more of the vendor-spec shelf, where tabulated n AND k tables exist (the Schott
+    # IRG2x, Vitron IGx, AMTIR-2/3 and ZBLAN entries are formula-n only and cannot be parsed).
+    # KRS-6 (Crystran, TlBr0.40Cl0.60, 0.38-22.2 um, n~2.33) the KRS-5 sibling LWIR window;
+    # GLS (Crystran, gallium lanthanum sulphide, 0.5-10.6 um, n~2.52) the arsenic-free
+    # chalcogenide glass; AMTIR-6 (AMI, 0.64-8 um, n~2.4) the third AMI glass with a full nk
+    # table; calcite, LaF3 and quartz (Crystran, o-rays: 0.19-5.5, 0.26-15, 0.19-5 um, stored
+    # n~1.65, ~1.64, ~1.63 -- the quartz median is UV-weighted, its IR values run ~1.52) the
+    # classic uniaxial crystals -- low-index carbonate, fluoride and silica
+    # windows. None are polymers -> neat=False.
+    ("KRS6_Crystran.yml", "specs/crystran/optical/KRS6.yml"),
+    ("GLS_Crystran.yml", "specs/crystran/optical/GLS.yml"),
+    ("AMTIR6_AMI.yml", "specs/ami/infrared/AMTIR-6.yml"),
+    ("Calcite-o_Crystran.yml", "specs/crystran/optical/CaCO3-o.yml"),
+    ("LaF3-o_Crystran.yml", "specs/crystran/optical/LaF3-o.yml"),
+    ("Quartz-o_Crystran.yml", "specs/crystran/optical/quartz-o.yml"),
 ]
 
 

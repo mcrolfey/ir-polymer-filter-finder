@@ -106,10 +106,12 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "CS2AGBIBR6-JOBESIS", "SE-CIESIELSKI", "SC2O3-BELOSLUDTSEV", "MOTE2-MUNKHBAT-O", "GAS-ZOTEV-O",
                 "CSPBCL3-ZHANG", "OPTIWHITE-TREHARNE", "WO3-KULIKOVA", "CASO4-QUERRY-G", "NIPS3-ZOTEV",
                 "RES2-MUNKHBAT-BETA", "WS2-ZOTEV-O", "MOO3-VOS", "PBI2-FRISENDA",
-                "KRS5-CRYSTRAN", "CDTE-CRYSTRAN", "AMTIR1-AMI", "BDNL4-LIGHTPATH", "DIAMOND-CRYSTRAN"]
+                "KRS5-CRYSTRAN", "CDTE-CRYSTRAN", "AMTIR1-AMI", "BDNL4-LIGHTPATH", "DIAMOND-CRYSTRAN",
+                "KRS6-CRYSTRAN", "GLS-CRYSTRAN", "AMTIR6-AMI", "CALCITE-O-CRYSTRAN",
+                "LAF3-O-CRYSTRAN", "QUARTZ-O-CRYSTRAN"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 113  # 34 polymers + 12 bulk windows + 7 semis + 60 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 119  # 34 polymers + 12 bulk windows + 7 semis + 66 IR-window crystals
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
@@ -147,6 +149,45 @@ def test_round13_vendor_spec_windows():
     band_min = tr.T[m].min()
     m2 = (tr.wavelength_um > 10.0) & (tr.wavelength_um < 20.0)
     assert band_min < 0.25 and band_min < tr.T[m2].mean() - 0.3  # the band dips well below the floor
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_round14_more_vendor_spec_windows():
+    lib = Library.load(DEFAULT_LIBRARY)
+    # More of the vendor-spec shelf: KRS-6 the KRS-5 sibling, GLS and AMTIR-6 two more
+    # chalcogenide glasses, and the calcite / LaF3 / quartz o-rays from the Crystran handbook.
+    krs6 = lib.get("KRS6-CRYSTRAN")
+    assert krs6.family == "mixed halide" and krs6.calibrated
+    assert krs6.coverage_um == pytest.approx((0.376, 22.2), abs=0.01)
+    # KRS-6 is transparent from ~2 to 16 um: T sits at its (n~2.29) reflection floor everywhere;
+    # beyond 16 um a mild multiphonon rise starts.
+    tr = sheet_transmission(krs6, 1.0)
+    m = (tr.wavelength_um >= 2.0) & (tr.wavelength_um <= 16.0)
+    assert tr.T[m].min() == pytest.approx(tr.T[m].max(), abs=0.005)
+    assert tr.T[m].min() > tr.T[tr.wavelength_um >= 20.0].max() - 0.005  # the far end dips below
+    assert lib.get("GLS-CRYSTRAN").family == "chalcogenide glass"
+    assert lib.get("AMTIR6-AMI").coverage_um == pytest.approx((0.644, 8.0), abs=0.01)
+    calc = lib.get("CALCITE-O-CRYSTRAN")
+    assert calc.family == "carbonate"  # the dolomite sibling
+    assert calc.coverage_um == pytest.approx((0.19, 5.5), abs=0.01)
+    # Calcite is transparent from 0.25 to ~1.9 um; CO3 overtone bands take over beyond that.
+    tr = sheet_transmission(calc, 1.0)
+    floor = (1 - fresnel_R(calc.refractive_index)) ** 2
+    m = (tr.wavelength_um >= 0.35) & (tr.wavelength_um <= 1.8)
+    assert tr.T[m].min() > floor - 0.03
+    assert tr.T[tr.wavelength_um >= 4.0].min() < 0.3
+    laf3 = lib.get("LAF3-O-CRYSTRAN")
+    assert laf3.family == "fluoride crystal" and laf3.refractive_index < 1.7  # low-index far-IR window
+    assert laf3.coverage_um == pytest.approx((0.256, 15.0), abs=0.01)
+    quartz = lib.get("QUARTZ-O-CRYSTRAN")
+    assert quartz.family == "quartz crystal"
+    assert quartz.coverage_um == pytest.approx((0.19, 5.0), abs=0.01)
+    # Quartz is transparent from 0.19 to ~2.8 um; the lattice band from ~3.5 to 5 um cuts it off.
+    tr = sheet_transmission(quartz, 1.0)
+    floor = (1 - fresnel_R(quartz.refractive_index)) ** 2
+    m = (tr.wavelength_um >= 0.25) & (tr.wavelength_um <= 2.8)
+    assert tr.T[m].min() > floor - 0.025
+    assert tr.T[tr.wavelength_um >= 4.9].min() < 0.05
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
