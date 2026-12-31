@@ -101,7 +101,7 @@ CATALOGUE = [
      ["inorganic_window"], False),
     # Bulk semiconductors: narrow-gap single crystals. IR windows (Ge, Si, GaAs, InSb are the classic
     # thermal-camera materials), opaque below the band edge. Not polymers -> neat=False.
-    ("GE-AMOTCHKINA", "Germanium (Ge)", "element semiconductor", ["Ge_Amotchkina.yml"],
+    ("GE-AMOTCHKINA", "Germanium (Ge)", "element semiconductor", ["Ge_Amotchkina.yml", "Ge_Crystran.yml"],
      ["bulk_semiconductor"], False),
     ("INSB-ADACHI", "Indium antimonide (InSb)", "III-V semiconductor", ["InSb_Adachi.yml"],
      ["bulk_semiconductor"], False),
@@ -121,7 +121,7 @@ CATALOGUE = [
      ["inorganic_window"], False),
     ("CSBR-QUERRY", "Caesium bromide (CsBr)", "alkali halide", ["CsBr_Querry.yml"],
      ["inorganic_window"], False),
-    ("CAF2-KAISER", "Calcium fluoride (CaF2)", "fluoride crystal", ["CaF2_Kaiser.yml"],
+    ("CAF2-KAISER", "Calcium fluoride (CaF2)", "fluoride crystal", ["CaF2_Kaiser.yml", "CaF2_Crystran.yml"],
      ["inorganic_window"], False),
     ("GASE-E-CHEN", "Gallium selenide (GaSe), e-ray", "chalcogenide", ["GaSe-e_Chen.yml"],
      ["inorganic_window"], False),
@@ -309,6 +309,14 @@ CATALOGUE = [
         ["LaF3-o_Crystran.yml"], ["inorganic_window"], False),
     ("QUARTZ-O-CRYSTRAN", "Quartz (crystalline SiO2), o-ray", "quartz crystal",
         ["Quartz-o_Crystran.yml"], ["inorganic_window"], False),
+    # Round-15: BD-2 (Lightpath "Black Diamond-2", Ge28Sb12Se60, 3-14 um, n~2.6) the second
+    # Lightpath BD glass with a full nk table -- the BD-6 spec is formula-n only.
+    # The Crystran n/k tables for Ge and CaF2 are merged into their existing entries above:
+    # Ge extends to 25 um, and CaF2 (whose Kaiser table is the resonance-dominated 10-80 um)
+    # gains its transparent 0.12-10 um end. BaF2 was left out: Querry already spans
+    # 0.22-166.67 um, so the Crystran table would add only a 0.12-0.22 um edge sliver.
+    ("BD2-LIGHTPATH", "BD-2 (Black Diamond-2) chalcogenide glass", "chalcogenide glass",
+        ["BD2_Lightpath.yml"], ["inorganic_window"], False),
 ]
 
 

@@ -108,10 +108,10 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "RES2-MUNKHBAT-BETA", "WS2-ZOTEV-O", "MOO3-VOS", "PBI2-FRISENDA",
                 "KRS5-CRYSTRAN", "CDTE-CRYSTRAN", "AMTIR1-AMI", "BDNL4-LIGHTPATH", "DIAMOND-CRYSTRAN",
                 "KRS6-CRYSTRAN", "GLS-CRYSTRAN", "AMTIR6-AMI", "CALCITE-O-CRYSTRAN",
-                "LAF3-O-CRYSTRAN", "QUARTZ-O-CRYSTRAN"]
+                "LAF3-O-CRYSTRAN", "QUARTZ-O-CRYSTRAN", "BD2-LIGHTPATH"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 119  # 34 polymers + 12 bulk windows + 7 semis + 66 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 120  # 34 polymers + 12 bulk windows + 7 semis + 67 IR-window crystals
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
@@ -191,13 +191,38 @@ def test_round14_more_vendor_spec_windows():
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_round15_bd2_and_vendor_merges():
+    lib = Library.load(DEFAULT_LIBRARY)
+    # BD-2 (Lightpath "Black Diamond-2", Ge28Sb12Se60): another moldable chalcogenide glass
+    # with a tabulated nk table, transparent to 14 um (BD-6 is formula-n only).
+    bd2 = lib.get("BD2-LIGHTPATH")
+    assert bd2.family == "chalcogenide glass" and bd2.calibrated
+    assert bd2.coverage_um == pytest.approx((3.0, 14.0), abs=0.01)
+    assert bd2.refractive_index == pytest.approx(2.61, abs=0.01)
+    tr = sheet_transmission(bd2, 1.0)
+    m = (tr.wavelength_um >= 4.0) & (tr.wavelength_um <= 11.0)
+    assert tr.T[m].min() == pytest.approx(tr.T[m].max(), abs=0.01)  # flat at the reflection floor
+    # The Crystran merges: CaF2 gains its transparent short end (the Kaiser table alone is the
+    # resonance-dominated, effectively opaque 10-80 um phonon table). The stored n is now the
+    # UV-weighted median of the dense 0.12-0.25 um cluster, as with the quartz o-ray.
+    caf2 = lib.get("CAF2-KAISER")
+    assert caf2.coverage_um == pytest.approx((0.12, 80.0), abs=0.01)
+    assert caf2.refractive_index == pytest.approx(1.52, abs=0.02)
+    tr = sheet_transmission(caf2, 1.0)
+    floor = (1 - fresnel_R(caf2.refractive_index)) ** 2
+    m = (tr.wavelength_um >= 3.0) & (tr.wavelength_um <= 8.0)
+    assert tr.T[m].min() > floor - 0.02  # the new 3-8 um MWIR window sits at the reflection floor
+    assert tr.T[(tr.wavelength_um >= 25.0) & (tr.wavelength_um <= 45.0)].max() < 0.01  # Kaiser's resonance kept
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
 def test_semiconductors_are_bulk_semiconductor_not_neat_polymer():
     lib = Library.load(DEFAULT_LIBRARY)
     semis = ["GE-AMOTCHKINA", "INSB-ADACHI", "INAS-ADACHI", "GASB-ADACHI",
              "INP-ADACHI", "GAP-ADACHI", "ALSB-ADACHI"]
     assert all(lib.get(pid).flags == ["nk_derived", "bulk_semiconductor"] for pid in semis)
     # Ge is the LWIR thermal-camera window; the III-V set spans 0.2-12.4 um
-    assert lib.get("GE-AMOTCHKINA").coverage_um == pytest.approx((0.4, 11.0), abs=0.01)
+    assert lib.get("GE-AMOTCHKINA").coverage_um == pytest.approx((0.4, 25.0), abs=0.01)
     assert lib.get("INSB-ADACHI").coverage_um == pytest.approx((0.207, 12.4), abs=0.01)
 
 

@@ -207,6 +207,15 @@ DATASETS = [
     ("Calcite-o_Crystran.yml", "specs/crystran/optical/CaCO3-o.yml"),
     ("LaF3-o_Crystran.yml", "specs/crystran/optical/LaF3-o.yml"),
     ("Quartz-o_Crystran.yml", "specs/crystran/optical/quartz-o.yml"),
+    # Round-15: BD-2 (Lightpath "Black Diamond-2", Ge28Sb12Se60, 3-14 um, n~2.6, multiphonon
+    # edge past 12 um) the second Lightpath BD glass with a full nk table (BD-6 is
+    # formula-n only), and the Crystran handbook's separate n/k tables for two windows we
+    # already carry -- merged into their existing entries to extend coverage: Ge (k 1.7-25 um,
+    # extending the LWIR end) and CaF2 (0.12-15 um, supplying the transparent short end the
+    # Kaiser table lacks). None are polymers -> neat=False.
+    ("BD2_Lightpath.yml", "specs/lightpath/infrared/BD-2.yml"),
+    ("Ge_Crystran.yml", "specs/crystran/optical/Ge.yml"),
+    ("CaF2_Crystran.yml", "specs/crystran/optical/CaF2.yml"),
 ]
 
 
