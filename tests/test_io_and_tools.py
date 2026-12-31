@@ -84,7 +84,10 @@ def test_tools_are_json_serialisable():
                 tools.compare_stacks(["SYN-LP1", "SYN-SP1"], [1.0, 1.0],
                                      ["SYN-CLR", "SYN-LWIR"], [1.0, 1.0], **spec),
                 tools.min_thickness_screen(thickness_grid_mm=[0.5, 1.0], **spec),
-                tools.min_thickness_screen(layers=2, thickness_grid_mm=[0.5, 1.0], **spec)):
+                tools.min_thickness_screen(layers=2, thickness_grid_mm=[0.5, 1.0], **spec),
+                tools.edge_steepness(["SYN-LWIR"], [1.0]),
+                tools.edge_steepness(["SYN-SP1"], [0.5]),
+                tools.edge_steepness(["SYN-LWIR", "SYN-SP1"], [1.0, 0.5])):
         json.dumps(out, allow_nan=False)
 
 
@@ -579,3 +582,58 @@ def test_min_thickness_screen_stop_only_and_errors():
     assert "error" in tools.min_thickness_screen(thickness_grid_mm=[1.0, 0.0], pass_bands_um=[[0.8, 1.1]])
     # an empty grid list falls back to the default sweep (falsy), like the other screens
     assert "error" not in tools.min_thickness_screen(thickness_grid_mm=[], stop_bands_um=[[3.4, 3.5]])
+
+
+def test_edge_steepness_single_material():
+    out = tools.edge_steepness(["SYN-LWIR"], [1.0])
+    assert "error" not in out
+    assert out["material"]["polymer_id"] == "SYN-LWIR" and out["material"]["thickness_mm"] == 1.0
+    assert out["confidence"] == "calibrated_transmission"
+    assert out["t_threshold_note"] is not None                      # auto threshold explains itself
+    assert out["edges"], "the demo LWIR sheet's band edges must show up"
+    wl = [e["edge_um"] for e in out["edges"]]
+    assert wl == sorted(wl)                                          # ordered by wavelength
+    assert any(e["direction"] == "falling" and 3.2 < e["edge_um"] < 3.4 for e in out["edges"])
+    assert any(e["direction"] == "rising" and 3.5 < e["edge_um"] < 3.7 for e in out["edges"])
+    for e in out["edges"]:
+        assert e["steepness"] in ("sharp", "moderate", "gradual")
+        assert e["relative_width"] == pytest.approx(e["width_90_10_um"] / e["edge_um"], abs=2e-4)
+        assert e["contrast"] == pytest.approx(abs(e["to_T"] - e["from_T"]), abs=1e-3)
+    assert out["steepest"] == min(out["edges"], key=lambda e: e["relative_width"])
+    assert out["shallowest"] == max(out["edges"], key=lambda e: e["relative_width"])
+    assert all(e["steepness"] == "sharp" for e in out["edges"])      # demo bands are narrow
+    # the short-pass sheet: one falling edge at its cutoff, moderate
+    sp = tools.edge_steepness(["SYN-SP1"], [1.0])
+    assert len(sp["edges"]) == 1 and sp["edges"][0]["direction"] == "falling"
+    assert 1.0 < sp["edges"][0]["edge_um"] < 1.3 and sp["edges"][0]["steepness"] == "moderate"
+    # the clear sheet transmits everywhere: no junctions at all
+    clr = tools.edge_steepness(["SYN-CLR"], [1.0])
+    assert clr["edges"] == [] and clr["steepest"] is None and clr["shallowest"] is None
+
+
+def test_edge_steepness_thresholds_and_stack():
+    lw = tools.edge_steepness(["SYN-LWIR"], [1.0], t_threshold=0.5)
+    assert lw["t_threshold"] == 0.5 and lw["t_threshold_note"] is None
+    assert lw["edges"]                                                 # same edges as the auto run
+    # a threshold above every T leaves no transparent window -> no edges
+    assert tools.edge_steepness(["SYN-LWIR"], [1.0], t_threshold=0.99)["edges"] == []
+    # min_contrast above every plateau difference suppresses every junction
+    assert tools.edge_steepness(["SYN-LWIR"], [1.0], min_contrast=0.99)["edges"] == []
+    # a stack: the short-pass cutoff dominates; the LWIR band sits inside the opaque region
+    st = tools.edge_steepness(["SYN-LWIR", "SYN-SP1"], [1.0, 0.5])
+    assert "error" not in st and "stack" in st and "material" not in st
+    assert [l["polymer_id"] for l in st["stack"]["layers"]] == ["SYN-LWIR", "SYN-SP1"]
+    assert len(st["edges"]) == 1 and st["edges"][0]["direction"] == "falling"
+    assert 1.0 < st["edges"][0]["edge_um"] < 1.3
+    # a thin SP1 layer has saturated (NaN) points below its cutoff: they count as opaque,
+    # not as unknown -- the edge must still be found (no NaN leaking into the numbers)
+    thin = tools.edge_steepness(["SYN-SP1"], [0.5])
+    assert len(thin["edges"]) == 1 and thin["edges"][0]["direction"] == "falling"
+
+
+def test_edge_steepness_errors():
+    assert "error" in tools.edge_steepness([], [1.0])
+    assert "error" in tools.edge_steepness(["SYN-LWIR"], [])                       # length mismatch
+    assert "error" in tools.edge_steepness(["SYN-LWIR"], [0.0])                    # non-positive
+    bad = tools.edge_steepness(["NOPE"], [1.0])
+    assert "error" in bad and "did_you_mean" in bad

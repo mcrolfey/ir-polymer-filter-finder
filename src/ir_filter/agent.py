@@ -75,6 +75,10 @@ Rules:
   min_thickness_screen: per material (layers=1) or pair/triple (layers=2/3) it keeps the thinnest PASSING
   thickness on the swept grid and ranks designs by (passes, thinner total, higher score). Thicknesses are
   grid points -- offer a finer thickness_grid_mm if the user needs thinner still.
+- When the user asks how SHARP a cutoff is (or whether a spec band sits safely past an edge), call
+  edge_steepness: for one material or a stack it lists every major transmission transition with its edge
+  wavelength, 90-10% width and a sharp / moderate / gradual class -- a band just past a sharp edge needs
+  little guard band, a gradual edge (overtone tails, band-edge tails) needs margin.
 - When the user asks for the BEST thickness for a stack (actively maximise, not sample the grid), call
   stack_optimize: it does coordinate ascent over the grid -- each pass sweeps one layer's thickness, keeps the
   grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
@@ -258,6 +262,17 @@ _MIN_THICK_SCREEN_PROPS = {
     "layers": {"type": "integer", "description": "1 = single sheet, 2 = pair, 3 = triple. Default 1"},
     "top_k": {"type": "integer", "description": "Max candidates to return. Default 5"},
 }
+_EDGE_STEEPNESS_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "One material, or a stack's layers in order; exact ids from find_polymers "
+                    "or a screening result"},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                       "description": "One thickness (mm) per layer, same order as polymer_ids"},
+    "t_threshold": {"type": "number", "description": "T level (0-1) splitting transparent windows from "
+                     "absorption bands. Omit for auto: half the design's own T range"},
+    "min_contrast": {"type": "number", "description": "Minimum plateau-level difference (0-1) for a "
+                     "junction to count as an edge. Default 0.25"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -344,6 +359,12 @@ TOOL_SCHEMAS = [
          "Answers 'how thin can this spec get?' -- the thinnest-design complement of screen_single_polymers "
          "(best score) and robustness_screen (most fabrication-robust).",
          _MIN_THICK_SCREEN_PROPS, ["pass_bands_um"]),
+    _fn("edge_steepness", "How cleanly does this material or stack cut? For every major transmission "
+         "transition (transparent window <-> absorption band) it reports the edge wavelength, the 90-10% "
+         "transition width and a sharp / moderate / gradual class, plus the steepest and shallowest edges. "
+         "Answers 'how sharp is this cutoff?' -- the quality complement of absorption_scan / "
+         "stack_absorption_scan (where the design cuts).",
+         _EDGE_STEEPNESS_PROPS, ["polymer_ids", "thicknesses_mm"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

@@ -213,6 +213,14 @@ class MinThicknessScreenIn(BaseModel):
     top_k: int = 5
 
 
+class EdgeSteepnessIn(BaseModel):
+    """Same flat arguments the edge_steepness tool takes, for the UI / scripts."""
+    polymer_ids: list[str] = Field(default_factory=list)
+    thicknesses_mm: list[float] = Field(default_factory=list)
+    t_threshold: float | None = None
+    min_contrast: float = 0.25
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -452,6 +460,13 @@ def min_thickness_screen(body: MinThicknessScreenIn):
     return _guard(tools.min_thickness_screen, body.pass_bands_um, body.stop_bands_um,
                   body.min_pass_T, body.max_stop_T, body.sensor, body.light_source, body.spectral_weighting,
                   body.thickness_grid_mm, body.layers, body.top_k)
+
+
+@app.post("/api/edge_steepness")
+def edge_steepness(body: EdgeSteepnessIn):
+    """How cleanly the material or stack cuts: every major transmission transition with edge wavelength, 90-10% width and steepness class."""
+    return _guard(tools.edge_steepness, body.polymer_ids, body.thicknesses_mm,
+                  body.t_threshold, body.min_contrast)
 
 
 @app.post("/chat")

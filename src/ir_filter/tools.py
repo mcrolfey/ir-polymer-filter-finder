@@ -1341,6 +1341,183 @@ def min_thickness_screen(pass_bands_um: list[list[float]] | None = None,
                             "robustness_screen (most fabrication-robust) and compare_stacks (head-to-head).")}
 
 
+SHARP_EDGE_MAX = 0.05     # relative 90-10 width (width / edge wavelength) up to here: "sharp" edge
+MODERATE_EDGE_MAX = 0.20  # ... up to here: "moderate"; above: "gradual"
+
+
+def edge_steepness(polymer_ids: list[str], thicknesses_mm: list[float],
+                   t_threshold: float | None = None, min_contrast: float = 0.25) -> dict:
+    """How sharp are this material's or stack's cutoffs?
+
+    absorption_scan / stack_absorption_scan map where a design transmits and where it absorbs.
+    This measures the QUALITY of every major transmission transition: for each junction between a
+    transparent window (T >= t_threshold) and an absorption band (T < t_threshold), the edge
+    wavelength (midpoint crossing), the 90->10% transition width, the width relative to the edge
+    wavelength, and a sharp / moderate / gradual class. Points below the detector saturation
+    floor at this thickness (engine NaNs: "at least this blocked") count as opaque. A spec band
+    sitting just past a sharp edge needs little guard band; a gradual edge (polymer overtone
+    tails, band-edge tails) needs margin.
+    Complements the run mapping (absorption_scan, stack_absorption_scan) and band margins
+    (compare_materials, stack_explain) by answering "how cleanly does this design cut".
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    if len(thicknesses_mm) != len(polymer_ids):
+        return {"error": "thicknesses_mm must match polymer_ids length"}
+    if any(d <= 0 for d in thicknesses_mm):
+        return {"error": "thicknesses_mm must be positive thicknesses (mm)"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    trs = [sheet_transmission(s, d) for s, d in zip(specs, thicknesses_mm)]
+    try:
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+    except ValueError as e:  # no shared wavelength coverage for this stack
+        return {"error": str(e)}
+    wl, T = tr.wavelength_um, tr.T
+    # Window/band split threshold. None = half the design's own T range, so high-index materials
+    # (whose reflection floor puts the whole transparent plateau below any fixed 0.5) still split.
+    fin = T[np.isfinite(T)]
+    t_eff = (float(t_threshold) if t_threshold is not None else
+             (float((fin.max() + fin.min()) / 2.0) if fin.size else 0.5))
+    # NaN points (calibrated spectrum thinner than its reference: saturated points are only a
+    # lower bound on absorbance) mean "at least this blocked" -- they count as opaque-unknown,
+    # so they join the low class and never a transparent plateau.
+    opaque_unknown = ~np.isfinite(T)
+
+    def runs(mask):
+        """Index ranges of consecutive True points, at least 2 points long."""
+        out, start = [], None
+        for i, m in enumerate(mask):
+            if m and start is None:
+                start = i
+            elif not m and start is not None:
+                if i - start >= 2:
+                    out.append((start, i - 1))
+                start = None
+        if start is not None and len(wl) - start >= 2:
+            out.append((start, len(wl) - 1))
+        return out
+
+    def plateau(a: int, b: int):
+        """Mean T of the finite points in [a..b]; None if the segment is all NaN (unknown)."""
+        vals = T[a:b + 1]
+        vals = vals[np.isfinite(vals)]
+        return float(vals.mean()) if vals.size else None
+
+    # Maximal contiguous same-class segments, in wavelength order (a same-class pair split by a
+    # <2-point dip merges).
+    segs = sorted([("hi", a, b) for a, b in runs(T >= t_eff)]
+                  + [("lo", a, b) for a, b in runs((T < t_eff) | opaque_unknown)],
+                  key=lambda s: s[1])
+    merged: list[list] = []
+    for cls, a, b in segs:
+        if merged and merged[-1][0] == cls:
+            merged[-1][2] = b
+        else:
+            merged.append([cls, a, b])
+
+    def first_pass(a: int, b: int, level: float, rising: bool):
+        """First index in [a..b] where T passes level (rising: at or above; falling: at or below)."""
+        for i in range(a, b + 1):
+            if (T[i] >= level) if rising else (T[i] <= level):
+                return i
+        return None
+
+    def last_pass(a: int, b: int, level: float, rising: bool):
+        """Last index in [a..b] where T passes level."""
+        for i in range(b, a - 1, -1):
+            if (T[i] >= level) if rising else (T[i] <= level):
+                return i
+        return None
+
+    def cross_at(j: int, level: float) -> float:
+        """Interpolated wavelength of the level crossing at index j (between j-1 and j).
+
+        Walks back over NaN (unknown) points: the crossing is then placed between the last known
+        point below the level and j -- linear over the unknown gap, an approximation by design.
+        """
+        p = j - 1
+        while p >= 0 and not np.isfinite(T[p]):
+            p -= 1
+        if p < 0 or T[j] == T[p]:
+            return float(wl[j])
+        return float(wl[p] + (level - T[p]) * (wl[j] - wl[p]) / (T[j] - T[p]))
+
+    edges = []
+    for (cls_a, a_lo, a_hi), (cls_b, b_lo, b_hi) in zip(merged, merged[1:]):
+        mA = plateau(a_lo, a_hi)
+        mB = plateau(b_lo, b_hi)
+        if mA is None or mB is None:
+            continue  # an all-NaN (unknown) plateau has no level to measure against
+        contrast = abs(mB - mA)
+        if contrast < min_contrast:
+            continue
+        rising = mB > mA
+        falling = not rising
+        L10 = mA + 0.1 * (mB - mA)  # 10% of the way from the start plateau to the end one
+        L90 = mA + 0.9 * (mB - mA)  # 90% of the way
+        mid = (mA + mB) / 2.0
+        # Deep anchor: the last index of segment A still near its own plateau (T at or below L10
+        # for a rising edge, at or above L10 for a falling one). All three level crossings are then
+        # found as first passes from there through to the end of segment B -- the transition may
+        # run well inside either plateau segment, so the gap alone is too narrow a window.
+        deep = last_pass(a_lo, a_hi, L10, not rising)
+        r0 = a_hi if deep is None else deep
+        j10 = first_pass(r0, b_hi, L10, rising)
+        j90 = first_pass(r0, b_hi, L90, rising)
+        jmid = first_pass(r0, b_hi, mid, rising)
+        if j10 is None or j90 is None or jmid is None:
+            continue
+        lam10, lam90 = cross_at(j10, L10), cross_at(j90, L90)
+        edge_um = cross_at(jmid, mid)
+        width = abs(lam90 - lam10)
+        rel = width / edge_um if edge_um > 0 else float("inf")
+        steep = "sharp" if rel <= SHARP_EDGE_MAX else ("moderate" if rel <= MODERATE_EDGE_MAX else "gradual")
+        edges.append({"direction": "falling" if falling else "rising",
+                      "from_T": round(mA, 4), "to_T": round(mB, 4), "contrast": round(contrast, 4),
+                      "from_range_um": [round(float(wl[a_lo]), 3), round(float(wl[a_hi]), 3)],
+                      "to_range_um": [round(float(wl[b_lo]), 3), round(float(wl[b_hi]), 3)],
+                      "edge_um": round(edge_um, 3), "width_90_10_um": round(width, 4),
+                      "relative_width": round(rel, 4), "steepness": steep})
+    edges.sort(key=lambda e: e["edge_um"])
+    steepest = min(edges, key=lambda e: e["relative_width"], default=None)
+    shallowest = max(edges, key=lambda e: e["relative_width"], default=None)
+    design = ({"polymer_id": specs[0].polymer_id, "name": specs[0].name, "family": specs[0].family,
+               "thickness_mm": float(thicknesses_mm[0])} if len(specs) == 1 else
+              {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                           "thickness_mm": d} for s, d in zip(specs, thicknesses_mm)]})
+    return {("material" if len(specs) == 1 else "stack"): design,
+            "t_threshold": round(t_eff, 4),
+            "t_threshold_note": (None if t_threshold is not None else
+                                 "auto: half the design's own T range (a fixed 0.5 would miss the "
+                                 "edges of high-index materials, whose reflection floor sits below it)"),
+            "min_contrast": min_contrast,
+            "confidence": tr.confidence.value,
+            "edges": edges, "steepest": steepest, "shallowest": shallowest,
+            "how_to_read": ("edges lists every major transmission transition -- each junction between a "
+                            "transparent window (T >= t_threshold) and an absorption band (T < t_threshold) "
+                            "whose plateau levels differ by at least min_contrast -- ordered by wavelength. "
+                            "Points below the detector saturation floor at this thickness (NaNs: only a "
+                            "lower bound on absorbance) count as opaque. "
+                            "Each edge gives direction (rising/falling), the plateau levels from_T/to_T and "
+                            "their contrast, the plateau wavelength ranges, edge_um (the midpoint crossing), "
+                            "width_90_10_um (the wavelength span between the 90% and 10% points of the "
+                            "transition), relative_width (width / edge_um) and the steepness class: sharp "
+                            f"(relative_width <= {SHARP_EDGE_MAX}), moderate (<= {MODERATE_EDGE_MAX}), else "
+                            "gradual. steepest / shallowest name the extreme edges. A spec band just past a "
+                            "sharp edge needs little guard band; a gradual edge needs margin. Works on one "
+                            "material or a stack; ranking-only proxies still give relative edges. "
+                            "absorption_scan / stack_absorption_scan map where the design cuts; this says "
+                            "how cleanly.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1361,6 +1538,7 @@ TOOLS = {
     "robustness_screen": robustness_screen,
     "compare_stacks": compare_stacks,
     "min_thickness_screen": min_thickness_screen,
+    "edge_steepness": edge_steepness,
 }
 
 
