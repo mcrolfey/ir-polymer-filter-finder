@@ -272,6 +272,22 @@ CATALOGUE = [
         ["MoO3_Vos.yml"], ["inorganic_window"], False),
     ("PBI2-FRISENDA", "Lead(II) iodide (PbI2)", "lead halide",
         ["PbI2_Frisenda.yml"], ["inorganic_window"], False),
+    # Round-13: the vendor-spec shelf (specs/) -- KRS-5 (Crystran, TlBr0.42I0.58, 0.56-24.6 um,
+    # n~2.4-2.7) the mixed-halide LWIR window/ATR crystal (new "mixed halide" family); CdTe
+    # (Crystran, 16-38 um, n~2.6) the far-IR window; AMTIR-1 (AMI, 1-14 um, n~2.51) and BDNL-4
+    # (Lightpath/NRL, 1-15.5 um, n~2.64, multiphonon edge near 12-13 um) two commercial
+    # chalcogenide glasses; diamond (Crystran, 0.24-24.8 um, n~2.4, two-phonon band at 4.5-6.5 um)
+    # the broadband carbon crystal (new "carbon crystal" family). None are polymers -> neat=False.
+    ("KRS5-CRYSTRAN", "KRS-5 (thallium bromo-iodide)", "mixed halide",
+        ["KRS5_Crystran.yml"], ["inorganic_window"], False),
+    ("CDTE-CRYSTRAN", "Cadmium telluride (CdTe, LWIR window)", "II-VI semiconductor",
+        ["CdTe_Crystran.yml"], ["inorganic_window"], False),
+    ("AMTIR1-AMI", "AMTIR-1 chalcogenide glass", "chalcogenide glass",
+        ["AMTIR1_AMI.yml"], ["inorganic_window"], False),
+    ("BDNL4-LIGHTPATH", "BDNL-4 (NRL-4) chalcogenide glass", "chalcogenide glass",
+        ["BDNL4_Lightpath.yml"], ["inorganic_window"], False),
+    ("DIAMOND-CRYSTRAN", "Diamond", "carbon crystal",
+        ["Diamond_Crystran.yml"], ["inorganic_window"], False),
 ]
 
 

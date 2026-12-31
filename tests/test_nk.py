@@ -105,10 +105,11 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "TIO2-ZHUKOVSKY", "ZNO-STELLING", "LU2O3-YAO", "FE2O3-QUERRY-O", "MAPBBR3-MCCLEESE",
                 "CS2AGBIBR6-JOBESIS", "SE-CIESIELSKI", "SC2O3-BELOSLUDTSEV", "MOTE2-MUNKHBAT-O", "GAS-ZOTEV-O",
                 "CSPBCL3-ZHANG", "OPTIWHITE-TREHARNE", "WO3-KULIKOVA", "CASO4-QUERRY-G", "NIPS3-ZOTEV",
-                "RES2-MUNKHBAT-BETA", "WS2-ZOTEV-O", "MOO3-VOS", "PBI2-FRISENDA"]
+                "RES2-MUNKHBAT-BETA", "WS2-ZOTEV-O", "MOO3-VOS", "PBI2-FRISENDA",
+                "KRS5-CRYSTRAN", "CDTE-CRYSTRAN", "AMTIR1-AMI", "BDNL4-LIGHTPATH", "DIAMOND-CRYSTRAN"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 108  # 34 polymers + 12 bulk windows + 7 semis + 55 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 113  # 34 polymers + 12 bulk windows + 7 semis + 60 IR-window crystals
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
@@ -120,6 +121,32 @@ def test_round12_pvp_and_tmd_entries():
     assert pvp.coverage_um == pytest.approx((0.375, 1.0), abs=0.01)
     assert lib.get("RES2-MUNKHBAT-BETA").refractive_index > 3.5   # high-index IV-VI TMD
     assert lib.get("MOO3-VOS").refractive_index == pytest.approx(2.23, abs=0.05)  # canonical ALD MoO3
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_round13_vendor_spec_windows():
+    lib = Library.load(DEFAULT_LIBRARY)
+    # The vendor-spec shelf (specs/): KRS-5 the mixed-halide LWIR window/ATR crystal (new family),
+    # CdTe the far-IR window, two commercial chalcogenide glasses, and diamond the carbon crystal.
+    krs5 = lib.get("KRS5-CRYSTRAN")
+    assert krs5.family == "mixed halide" and krs5.calibrated
+    assert krs5.coverage_um == pytest.approx((0.556, 24.6), abs=0.01)
+    # KRS-5 is essentially transparent to 24.6 um: T sits at its (n=2.61) reflection floor everywhere.
+    tr = sheet_transmission(krs5, 1.0)
+    m = (tr.wavelength_um >= 3.0) & (tr.wavelength_um <= 20.0)
+    assert tr.T[m].min() == pytest.approx(tr.T[m].max(), abs=0.01)
+    cdte = lib.get("CDTE-CRYSTRAN")
+    assert cdte.coverage_um == pytest.approx((16.0, 38.0), abs=0.01)  # the far-IR window
+    assert lib.get("AMTIR1-AMI").family == "chalcogenide glass"
+    assert lib.get("BDNL4-LIGHTPATH").refractive_index == pytest.approx(2.64, abs=0.01)
+    dia = lib.get("DIAMOND-CRYSTRAN")
+    assert dia.family == "carbon crystal" and dia.coverage_um == pytest.approx((0.24, 24.8), abs=0.01)
+    # Diamond's two-phonon band: a weak absorption bump near 5.5 um on an otherwise transparent crystal.
+    tr = sheet_transmission(dia, 1.0)
+    m = (tr.wavelength_um > 4.5) & (tr.wavelength_um < 6.5)
+    band_min = tr.T[m].min()
+    m2 = (tr.wavelength_um > 10.0) & (tr.wavelength_um < 20.0)
+    assert band_min < 0.25 and band_min < tr.T[m2].mean() - 0.3  # the band dips well below the floor
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")

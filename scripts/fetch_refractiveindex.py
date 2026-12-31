@@ -181,6 +181,17 @@ DATASETS = [
     ("WS2_Zotev-o.yml", "main/WS2/nk/Zotev-o.yml"),
     ("MoO3_Vos.yml", "main/MoO3/nk/Vos.yml"),
     ("PbI2_Frisenda.yml", "main/PbI2/nk/Frisenda.yml"),
+    # Round-13: the vendor-spec shelf (specs/) -- the classic IR window materials with measured
+    # n and k tables. KRS-5 (Crystran, TlBr0.42I0.58, 0.56-24.6 um, n~2.4-2.7) the mixed-halide
+    # LWIR window/ATR crystal; CdTe (Crystran, 16-38 um, n~2.6) the far-IR window; AMTIR-1 (AMI,
+    # 1-14 um, n~2.51) and BDNL-4 (Lightpath, NRL-4, 1-15.5 um, n~2.64, multiphonon edge near
+    # 12-13 um) two commercial chalcogenide glasses; diamond (Crystran, 0.24-24.8 um, n~2.4) the
+    # broadband carbon crystal with its weak two-phonon band at 4.5-6.5 um. None are polymers.
+    ("KRS5_Crystran.yml", "specs/crystran/optical/KRS5.yml"),
+    ("CdTe_Crystran.yml", "specs/crystran/optical/CdTe.yml"),
+    ("AMTIR1_AMI.yml", "specs/ami/infrared/AMTIR-1.yml"),
+    ("BDNL4_Lightpath.yml", "specs/lightpath/infrared/BDNL4.yml"),
+    ("Diamond_Crystran.yml", "specs/crystran/optical/diamond.yml"),
 ]
 
 

@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  155 measured spectra)   │                           │ in every band, pass / fail    │
+  │  160 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 108 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 113 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -237,7 +237,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (108), the core library
+### Calibrated materials (113), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -301,6 +301,10 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **IV-VI TMD:** WS2 | 1 (Zotev) | 0.67–1.0 µm |
 | **Transition-metal oxide:** MoO3 | 1 (Vos) | 0.42–0.58 µm |
 | **Lead halide:** PbI2 | 1 (Frisenda) | 0.54–0.79 µm |
+| **Mixed halide:** KRS-5 (TlBr0.42I0.58) | 1 (Crystran) | 0.56–24.6 µm |
+| **II-VI semiconductor:** CdTe (LWIR window) | 1 (Crystran) | 16–38 µm |
+| **Chalcogenide glasses (commercial IR):** AMTIR-1, BDNL-4 (NRL-4) | 1 each (AMI, Lightpath) | 1–14 µm / 1–15.5 µm |
+| **Carbon crystal:** diamond | 1 (Crystran) | 0.24–24.8 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -340,7 +344,13 @@ oxide (0.30–1.0 µm, n ≈ 1.97), CaSO4 the mid-IR sulfate (transmission windo
 vinyl polymer (0.375–1.0 µm, n ≈ 1.52, transparent throughout — the last tabulated-nk organic in the
 database); ReS2 and WS2 join the IV-VI TMD family (transparent 0.95–1.69 µm and 0.67–1.0 µm, n ≈ 3.7–3.9);
 MoO3 is the ALD transition-metal oxide with a short-pass absorption edge near 0.6 µm (transparent
-0.42–0.58 µm, n ≈ 2.23); PbI2 the layered lead halide (transparent 0.54–0.79 µm, n ≈ 3.04). The
+0.42–0.58 µm, n ≈ 2.23); PbI2 the layered lead halide (transparent 0.54–0.79 µm, n ≈ 3.04). KRS-5 is the mixed-halide LWIR window and ATR crystal (0.56–24.6 µm, n ≈ 2.4–2.7 —
+transparent to 24.6 µm, its transmission set by reflection at n ≈ 2.6); CdTe (Crystran) the far-IR
+window (16–38 µm, n ≈ 2.6, multiphonon absorption beyond 30 µm); AMTIR-1 and BDNL-4 the commercial
+chalcogenide glasses (1–14 µm and 1–15.5 µm, n ≈ 2.51 and 2.64; BDNL-4 is the NRL-4 germanium
+substitute, with a mild multiphonon rise beyond 10.5 µm); and diamond the carbon crystal (0.24–24.8 µm,
+n ≈ 2.4), whose weak two-phonon band at 4.5–6.5 µm dips into an otherwise reflection-limited
+transmission. The
 bulk semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
 below the band edge (visible and most of the NIR) and transparent across the mid/far-IR. Ge and the III-V
