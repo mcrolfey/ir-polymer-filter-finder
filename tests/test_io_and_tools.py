@@ -90,7 +90,8 @@ def test_tools_are_json_serialisable():
                 tools.edge_steepness(["SYN-LWIR", "SYN-SP1"], [1.0, 0.5]),
                 tools.thickness_quantise(["SYN-LWIR"], [1.1], steps_mm=[0.5, 1.0, 2.0],
                                          stop_bands_um=[[3.35, 3.55]]),
-                tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]])):
+                tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]]),
+                tools.layer_swap(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec)):
         json.dumps(out, allow_nan=False)
 
 
@@ -737,3 +738,47 @@ def test_band_feasibility_nobody_band_and_errors():
     rev = tools.band_feasibility(pass_bands_um=[[1.0, 0.5]])
     assert rev["bands"][0]["band_um"] == [0.5, 1.0]
     assert len(tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], top_k=0)["bands"][0]["best"]) == 1
+
+
+def test_layer_swap_slot_sweep():
+    # Stack [SYN-LP1, SYN-SP1] @ 1 mm: the long-pass layer blocks the visible, so the pass band
+    # fails -- and slot 0 has a clear replacement (the short-pass sheet lifts the score to 1.0).
+    out = tools.layer_swap(["SYN-LP1", "SYN-SP1"], [1.0, 1.0],
+                           pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]])
+    assert "error" not in out
+    assert out["current"]["score"] == pytest.approx(0.6286)
+    assert out["current"]["passed_all"] is False
+    assert out["materials_considered"] == 5  # the whole demo pool, proxies included
+    s0, s1 = out["slots"]
+    assert s0["polymer_id"] == "SYN-LP1" and s0["current_score"] == pytest.approx(0.6286)
+    assert s0["improved"] is True and s0["best_delta"] == pytest.approx(0.3714)
+    assert s0["alternatives"][0]["polymer_id"] == "SYN-SP1"  # tie with CLR at 1.0: pool order decides
+    assert s0["alternatives"][0]["score"] == pytest.approx(1.0) and s0["alternatives"][0]["passed_all"] is True
+    assert s0["alternatives"][0]["band_results"][0]["mean_T"] == pytest.approx(0.8493)  # pass band flips
+    assert s0["alternatives"][0]["band_results"][1]["mean_T"] == pytest.approx(0.0)      # stop stays blocked
+    # Slot 1: the short-pass layer is already this slot's best (the LWIR window ties on score, the
+    # long-pass loses on both bands), so no improvement and best_swap stays on slot 0.
+    assert s1["improved"] is False and s1["best_delta"] == pytest.approx(0.0)
+    assert s1["alternatives"][0]["polymer_id"] == "SYN-LWIR"
+    assert s1["alternatives"][1]["polymer_id"] == "SYN-LP1"
+    assert s1["alternatives"][1]["score_delta"] == pytest.approx(-0.1027)
+    assert out["best_swap"] == {"slot": 0, "from": "SYN-LP1", "to": "SYN-SP1",
+                                "score_delta": pytest.approx(0.3714)}
+
+
+def test_layer_swap_single_slot_and_errors():
+    one = tools.layer_swap(["SYN-LP1"], [1.0], pass_bands_um=[[0.4, 1.0]])
+    assert one["current"]["score"] == pytest.approx(0.4287)
+    assert one["slots"][0]["improved"] is True
+    assert one["best_swap"]["to"] == "SYN-SP1" and one["best_swap"]["score_delta"] == pytest.approx(0.5713)
+    assert "error" in tools.layer_swap([], [1.0], pass_bands_um=[[0.4, 1.0]])
+    assert "error" in tools.layer_swap(["SYN-LP1"], [1.0, 1.0], pass_bands_um=[[0.4, 1.0]])
+    assert "error" in tools.layer_swap(["SYN-LP1"], [0.0], pass_bands_um=[[0.4, 1.0]])
+    assert tools.layer_swap(["SYN-LP1"], [1.0])["error"].startswith("Give at least one")
+    bad = tools.layer_swap(["NOPE"], [1.0], pass_bands_um=[[0.4, 1.0]])
+    assert "error" in bad and "did_you_mean" in bad
+    # top_k clamps to 1; omitted thicknesses default to 1 mm per layer.
+    tk = tools.layer_swap(["SYN-LP1", "SYN-SP1"], pass_bands_um=[[0.4, 1.0]],
+                          stop_bands_um=[[3.35, 3.55]], top_k=0)
+    assert [len(s["alternatives"]) for s in tk["slots"]] == [1, 1]
+    assert tk["current"]["thicknesses_mm"] == [1.0, 1.0]

@@ -249,6 +249,20 @@ class BandFeasibilityIn(BaseModel):
     top_k: int = 3
 
 
+class LayerSwapIn(BaseModel):
+    """Same flat arguments the layer_swap tool takes, for the UI / scripts."""
+    polymer_ids: list[str] = Field(default_factory=list)
+    thicknesses_mm: list[float] | None = None
+    pass_bands_um: list[list[float]] = Field(default_factory=list)
+    stop_bands_um: list[list[float]] = Field(default_factory=list)
+    min_pass_T: float = 0.7
+    max_stop_T: float = 0.01
+    sensor: str | None = None
+    light_source: str | None = None
+    spectral_weighting: bool = True
+    top_k: int = 2
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -510,6 +524,14 @@ def band_feasibility(body: BandFeasibilityIn):
     """Per spec band, the best single material's mean T (with its best thickness), how many materials meet the band alone and the band's best margin; hardest band flagged."""
     return _guard(tools.band_feasibility, body.pass_bands_um, body.stop_bands_um, body.min_pass_T,
                   body.max_stop_T, body.sensor, body.thicknesses_mm, body.light_source,
+                  body.spectral_weighting, body.top_k)
+
+
+@app.post("/api/layer_swap")
+def layer_swap(body: LayerSwapIn):
+    """Per slot of a chosen stack, the best alternative materials at the given thicknesses: score deltas, per-band mean T and pass/fail flips; best swap flagged."""
+    return _guard(tools.layer_swap, body.polymer_ids, body.thicknesses_mm, body.pass_bands_um,
+                  body.stop_bands_um, body.min_pass_T, body.max_stop_T, body.sensor, body.light_source,
                   body.spectral_weighting, body.top_k)
 
 

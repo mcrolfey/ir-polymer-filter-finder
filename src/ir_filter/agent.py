@@ -88,6 +88,11 @@ Rules:
   single material for that band alone (with its best thickness), how many materials meet the band, the
   band's best margin, and flags the hardest band -- the one to relax, or the reason to stack, when a
   combined spec fails.
+- When the user asks whether a better sheet exists for one slot of a chosen stack (or which layer is the
+  weak link and what would replace it), call layer_swap: with the thicknesses held fixed, it sweeps each
+  slot's material over the whole library while the other layers stay put, and reports the current score,
+  the top alternatives with precomputed score deltas and per-band mean T, and whether the swap flips
+  pass/fail. Pairs with stack_optimize: swap a material, then re-optimise the thicknesses.
 - When the user asks for the BEST thickness for a stack (actively maximise, not sample the grid), call
   stack_optimize: it does coordinate ascent over the grid -- each pass sweeps one layer's thickness, keeps the
   grid point that improves the score, repeats until no layer improves -- and returns the optimised per-layer
@@ -304,6 +309,22 @@ _QUANTISE_PROPS = {
 _BAND_FEAS_PROPS = _SPEC_PROPS | {
     "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
 }
+_LAYER_SWAP_PROPS = {
+    "polymer_ids": {"type": "array", "items": {"type": "string"},
+                    "description": "Stack layers in order, exact ids from find_polymers or a screening result"},
+    "thicknesses_mm": {"type": "array", "items": {"type": "number"},
+                       "description": "One thickness (mm) per layer, same order as polymer_ids. Held fixed "
+                                      "while materials are swapped; omit to use 1 mm/layer"},
+    "pass_bands_um": _BANDS | {"description": "Bands that must transmit, [[low_um, high_um], ...]"},
+    "stop_bands_um": _BANDS | {"description": "Bands that must be blocked"},
+    "min_pass_T": {"type": "number", "description": "Required mean transmittance in pass bands, 0-1. Default 0.7"},
+    "max_stop_T": {"type": "number", "description": "Allowed mean transmittance in stop bands, 0-1. Default 0.01"},
+    "sensor": {"type": "string", "enum": sorted(SENSORS)},
+    "light_source": {"type": "string", "enum": sorted(SOURCES),
+                     "description": "What lights the scene, if the user says (e.g. 850 nm LED). Omit otherwise"},
+    "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
+    "top_k": {"type": "integer", "description": "Max alternative materials per slot. Default 2"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -411,6 +432,13 @@ TOOL_SCHEMAS = [
          "spec passes in one layer. Answers 'which band is the bottleneck?' -- the per-band complement of "
          "screen_single_polymers (whole-design ranking).",
          _BAND_FEAS_PROPS, []),
+    _fn("layer_swap", "Is there a better sheet for this slot? With a stack's thicknesses held fixed, "
+         "sweeps each slot's material over the whole library (the other layers stay put) and reports "
+         "the current score, the top alternative materials with precomputed score deltas, per-band "
+         "mean T and pass flags, and the single best swap across the stack. Answers 'which layer "
+         "drags this stack down, and what would replace it?' -- the material sweep complement of "
+         "stack_optimize (thickness sweep at fixed materials).",
+         _LAYER_SWAP_PROPS, ["polymer_ids"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

@@ -18,7 +18,7 @@ import numpy as np
 from .engine import sensors as sensor_mod
 from .engine.models import CandidateResult, Confidence, FilterSpec, PassBand, StopBand
 from .engine.optics import fresnel_R, sheet_transmission, stack
-from .engine.scoring import _evaluate, band_metrics, screen_single, screen_stacks, thickness_grid
+from .engine.scoring import _eligible, _evaluate, band_metrics, screen_single, screen_stacks, thickness_grid
 from .engine.units import find_bands
 from .ingest.synthetic import demo_library
 from .store import Library
@@ -1704,6 +1704,106 @@ def band_feasibility(pass_bands_um: list[list[float]] | None = None,
                             "whole spec passes in one layer.")}
 
 
+def layer_swap(polymer_ids: list[str],
+               thicknesses_mm: list[float] | None = None,
+               pass_bands_um: list[list[float]] | None = None,
+               stop_bands_um: list[list[float]] | None = None,
+               min_pass_T: float = 0.7, max_stop_T: float = 0.01,
+               sensor: str | None = None, light_source: str | None = None,
+               spectral_weighting: bool = True, top_k: int = 2) -> dict:
+    """Is there a better sheet for each slot of this stack? Sweep materials per slot, thicknesses fixed.
+
+    stack_optimize refines thicknesses with the materials fixed; stack_scan samples thickness
+    combinations; this is the mirror image -- the thicknesses are held at the current design and
+    each slot's material is swept over the whole library (same eligibility as the screens) while the
+    other layers stay put. For every slot it reports the current material's score and the top
+    alternative materials with their score deltas, per-band mean T and pass flags, plus the single
+    best swap across the stack. Answers "which layer drags this stack down, and what would replace
+    it?" with precomputed deltas. Pairs with stack_optimize: swap a material, then re-optimise the
+    thicknesses.
+    """
+    lib = get_library()
+    if not polymer_ids:
+        return {"error": "polymer_ids must be a non-empty list of stack layers"}
+    specs = []
+    for pid in polymer_ids:
+        try:
+            specs.append(lib.get(pid))
+        except KeyError:
+            guess = find_polymers(re.sub(r"[-_]", " ", pid).split()[0] if pid else "")["polymers"][:8]
+            return {"error": f"Unknown polymer_id {pid!r}. Use an exact id from a tool result or find_polymers.",
+                    "did_you_mean": [g["polymer_id"] for g in guess]}
+    ds = [float(d) for d in thicknesses_mm] if thicknesses_mm is not None else [1.0] * len(specs)
+    if len(ds) != len(specs):
+        return {"error": "thicknesses_mm must have one thickness per layer"}
+    if any(d <= 0 for d in ds):
+        return {"error": "thicknesses_mm must be positive thicknesses (mm)"}
+    if not (pass_bands_um or stop_bands_um):
+        return {"error": "Give at least one pass or stop band: swaps are ranked by band score"}
+    try:
+        spec = build_spec(pass_bands_um, stop_bands_um, min_pass_T, max_stop_T, sensor, None,
+                          light_source=light_source, spectral_weighting=spectral_weighting)
+        top_k = max(1, int(top_k))
+    except ValueError as e:
+        return {"error": str(e)}
+
+    def evaluate(pspecs):
+        trs = [sheet_transmission(s, d, spec.include_fresnel) for s, d in zip(pspecs, ds)]
+        tr = stack(trs) if len(trs) > 1 else trs[0]
+        return _evaluate(tr, spec, pspecs, list(ds))
+
+    def band_rows(res):
+        return [{"kind": b.kind, "low_um": b.low_um, "high_um": b.high_um, "coverage": b.coverage,
+                 "mean_T": b.mean_T, "passed": b.passed, "note": b.note} for b in res.bands]
+
+    pool = _eligible(lib.all(), spec)
+    cur_res = evaluate(specs)
+    slots = []
+    best_swap = None
+    for i, cur in enumerate(specs):
+        cands = []
+        for s in pool:
+            if s.polymer_id == cur.polymer_id:
+                continue
+            pspecs = list(specs)
+            pspecs[i] = s
+            try:
+                res = evaluate(pspecs)
+            except ValueError:
+                continue
+            cands.append((res, s))
+        cands.sort(key=lambda rs: (rs[0].passed_all, rs[0].score), reverse=True)
+        alts = [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                 "score": res.score, "score_delta": round(res.score - cur_res.score, 4),
+                 "passed_all": res.passed_all, "band_results": band_rows(res)}
+                for res, s in cands[:top_k]]
+        best_delta = alts[0]["score_delta"] if alts else None
+        improved = best_delta is not None and best_delta > 0
+        slots.append({"slot": i, "polymer_id": cur.polymer_id, "name": cur.name, "family": cur.family,
+                      "thickness_mm": ds[i], "current_score": cur_res.score,
+                      "alternatives": alts, "best_delta": best_delta, "improved": improved})
+        if improved and (best_swap is None or best_delta > best_swap["score_delta"]):
+            best_swap = {"slot": i, "from": cur.polymer_id, "to": alts[0]["polymer_id"],
+                         "score_delta": best_delta}
+    return {"current": {"layers": [{"polymer_id": s.polymer_id, "name": s.name, "family": s.family}
+                                    for s in specs],
+                        "thicknesses_mm": ds, "score": cur_res.score,
+                        "band_results": band_rows(cur_res), "passed_all": cur_res.passed_all},
+            "slots": slots, "best_swap": best_swap,
+            "materials_considered": len(pool),
+            "sensor_check": _with_gate(spec),
+            "how_to_read": ("current is the stack as given -- its thicknesses are held fixed while "
+                            "materials are swept. For each slot, alternatives ranks the best replacement "
+                            "materials from the whole library (the other layers stay put): score, "
+                            "score_delta against the current material, per-band mean T and pass flags. "
+                            "improved says whether any replacement beats the current sheet at these "
+                            "thicknesses; best_swap is the single largest-scoring swap across the stack "
+                            "(None = every slot is already its best). Deltas are precomputed -- quote "
+                            "them as given. Thicknesses are held fixed, so a swap that only pays off at "
+                            "another thickness needs stack_optimize afterwards: swap the material, "
+                            "re-optimise, re-check.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1727,6 +1827,7 @@ TOOLS = {
     "edge_steepness": edge_steepness,
     "thickness_quantise": thickness_quantise,
     "band_feasibility": band_feasibility,
+    "layer_swap": layer_swap,
 }
 
 
