@@ -170,6 +170,17 @@ DATASETS = [
     ("WO3_Kulikova.yml", "main/WO3/nk/Kulikova.yml"),
     ("CaSO4_Querry-gamma.yml", "main/CaSO4/nk/Querry-gamma.yml"),
     ("NiPS3_Zotev.yml", "main/NiPS3/nk/Zotev.yml"),
+    # Round-12: PVP (Konig, 0.375-1.0 um, n~1.52-1.56, transparent throughout) the water-soluble
+    # vinyl polymer -- the last tabulated-nk organic left in the database; ReS2 (Munkhbat-beta,
+    # 0.95-1.69 um, n~3.8) and WS2 (Zotev-o, 0.67-1.0 um, n~4.2) the IV-VI TMDs; MoO3 (Vos,
+    # 0.42-0.58 um, n~2.2) the ALD transition-metal oxide with a short-pass edge near 0.6 um;
+    # PbI2 (Frisenda, 0.54-0.79 um, n~3.2) the layered lead halide. PVP is a polymer (neat);
+    # the rest are not -> neat=False.
+    ("PVP_Konig.yml", "organic/(C6H9NO)n - polyvinylpyrrolidone/nk/Konig.yml"),
+    ("ReS2_Munkhbat-beta.yml", "main/ReS2/nk/Munkhbat-beta.yml"),
+    ("WS2_Zotev-o.yml", "main/WS2/nk/Zotev-o.yml"),
+    ("MoO3_Vos.yml", "main/MoO3/nk/Vos.yml"),
+    ("PbI2_Frisenda.yml", "main/PbI2/nk/Frisenda.yml"),
 ]
 
 

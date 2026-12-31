@@ -104,10 +104,22 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "ALAS-RAKIC", "DOLOMITE-QUERRY-O", "CSPBI3-AFTENIEVA", "SNSE2-ERMOLAEV", "CU2O-QUERRY",
                 "TIO2-ZHUKOVSKY", "ZNO-STELLING", "LU2O3-YAO", "FE2O3-QUERRY-O", "MAPBBR3-MCCLEESE",
                 "CS2AGBIBR6-JOBESIS", "SE-CIESIELSKI", "SC2O3-BELOSLUDTSEV", "MOTE2-MUNKHBAT-O", "GAS-ZOTEV-O",
-                "CSPBCL3-ZHANG", "OPTIWHITE-TREHARNE", "WO3-KULIKOVA", "CASO4-QUERRY-G", "NIPS3-ZOTEV"]
+                "CSPBCL3-ZHANG", "OPTIWHITE-TREHARNE", "WO3-KULIKOVA", "CASO4-QUERRY-G", "NIPS3-ZOTEV",
+                "RES2-MUNKHBAT-BETA", "WS2-ZOTEV-O", "MOO3-VOS", "PBI2-FRISENDA"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 103  # 33 polymers + 12 bulk windows + 7 semis + 51 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 108  # 34 polymers + 12 bulk windows + 7 semis + 55 IR-window crystals
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_round12_pvp_and_tmd_entries():
+    lib = Library.load(DEFAULT_LIBRARY)
+    pvp = lib.get("PVP-KONIG")  # the last tabulated-nk organic: a visible-only neat polymer
+    assert pvp.family == "vinyl" and pvp.calibrated
+    assert pvp.flags == ["nk_derived", "neat_polymer", "visible_only"]
+    assert pvp.coverage_um == pytest.approx((0.375, 1.0), abs=0.01)
+    assert lib.get("RES2-MUNKHBAT-BETA").refractive_index > 3.5   # high-index IV-VI TMD
+    assert lib.get("MOO3-VOS").refractive_index == pytest.approx(2.23, abs=0.05)  # canonical ALD MoO3
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")

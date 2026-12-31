@@ -257,6 +257,21 @@ CATALOGUE = [
         ["CaSO4_Querry-gamma.yml"], ["inorganic_window"], False),
     ("NIPS3-ZOTEV", "Nickel thiophosphate (NiPS3)", "metal thiophosphate",
         ["NiPS3_Zotev.yml"], ["inorganic_window"], False),
+    # Round-12: PVP (Konig, 0.375-1.0 um, n~1.52-1.56, transparent throughout) the water-soluble
+    # vinyl polymer -- the last tabulated-nk organic left in the database; ReS2 (Munkhbat-beta,
+    # 0.95-1.69 um, n~3.8) and WS2 (Zotev-o, 0.67-1.0 um, n~4.2) the IV-VI TMDs; MoO3 (Vos,
+    # 0.42-0.58 um, n~2.2) the ALD transition-metal oxide with a short-pass edge near 0.6 um;
+    # PbI2 (Frisenda, 0.54-0.79 um, n~3.2) the layered lead halide. PVP is a polymer (neat,
+    # visible-only data); the rest are not -> neat=False.
+    ("PVP-KONIG", "Polyvinylpyrrolidone (PVP)", "vinyl", ["PVP_Konig.yml"], ["visible_only"]),
+    ("RES2-MUNKHBAT-BETA", "Rhenium disulfide (ReS2)", "IV-VI semiconductor",
+        ["ReS2_Munkhbat-beta.yml"], ["inorganic_window"], False),
+    ("WS2-ZOTEV-O", "Tungsten disulfide (WS2)", "IV-VI semiconductor",
+        ["WS2_Zotev-o.yml"], ["inorganic_window"], False),
+    ("MOO3-VOS", "Molybdenum trioxide (MoO3)", "transition-metal oxide",
+        ["MoO3_Vos.yml"], ["inorganic_window"], False),
+    ("PBI2-FRISENDA", "Lead(II) iodide (PbI2)", "lead halide",
+        ["PbI2_Frisenda.yml"], ["inorganic_window"], False),
 ]
 
 

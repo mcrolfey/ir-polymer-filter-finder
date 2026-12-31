@@ -157,6 +157,7 @@ _FLAG_TEXT = {
                           "band edge (visible and most of the NIR) and transparent across the mid/far-IR",
     "coarse_ir_sampling_above_2um": "IR data sampled at ~0.04 um above 2 um, so narrow absorption peaks are smoothed",
     "ir_only": "no data below ~1.3-2.5 um",
+    "visible_only": "visible data only (0.375-1.0 um); says nothing about the mid- or far-IR",
     "far_ir_only": "far-infrared / terahertz data only (from ~29 um); says nothing about visible, NIR or mid-IR",
     "thin_film_semiconductor": "organic semiconductor measured as a thin film (0.19-1.7 um); a research material, "
                                "not sold as sheet stock",
@@ -180,7 +181,7 @@ _FLAG_TEXT = {
 
 _FLAG_SHORT = {
     "nk_derived": "from n,k", "neat_polymer": "neat resin", "inorganic_window": "inorganic window", "bulk_semiconductor": "bulk semiconductor", "coarse_ir_sampling_above_2um": "coarse IR",
-    "ir_only": "IR only", "far_ir_only": "far-IR/THz only",
+    "ir_only": "IR only", "far_ir_only": "far-IR/THz only", "visible_only": "visible only",
     "thin_film_semiconductor": "thin-film semiconductor", "biofouled": "biofouled", "user_measured": "my measurement", "user_calibrated": "known thickness", "lab_cured_resin": "lab resin", "nir_only": "UV-NIR only", "atr_approximate": "ATR proxy", "synthetic": "SYNTHETIC",
     "interpolated_gap_0.43_0.48um": "gap 430-480 nm",
     "uncalibrated_thickness": "ranking only", "consumer_plastic": "consumer product",

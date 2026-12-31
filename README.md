@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  150 measured spectra)   │                           │ in every band, pass / fail    │
+  │  155 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 103 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 108 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -236,7 +236,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (103), the core library
+### Calibrated materials (108), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -247,6 +247,7 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | Polycarbonate (PC) | 1 | 0.4–20 µm |
 | Polystyrene (PS) | 2 | 0.4–20 µm |
 | PET, PVC, PEI (Ultem-type) | 1 each | 0.4–20 µm |
+| Polyvinylpyrrolidone (PVP), visible only | 1 (Konig) | 0.375–1.0 µm |
 | PDMS silicone | 5 (cure ratios) | 0.4–20 µm |
 | Polyethylene (PE) | 1 | to 12.26 µm |
 | Kapton polyimide (amber film) | 1 | 0.02–20 µm (0.43–0.48 µm interpolated) |
@@ -295,6 +296,10 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Transition-metal oxide:** WO3 | 1 (Kulikova) | 0.30–1.0 µm |
 | **Sulfate:** CaSO4 | 1 (Querry) | 2.5–55.6 µm |
 | **Metal thiophosphate:** NiPS3 | 1 (Zotev) | 0.36–1.0 µm |
+| **IV-VI TMD:** ReS2 | 1 (Munkhbat) | 0.95–1.69 µm |
+| **IV-VI TMD:** WS2 | 1 (Zotev) | 0.67–1.0 µm |
+| **Transition-metal oxide:** MoO3 | 1 (Vos) | 0.42–0.58 µm |
+| **Lead halide:** PbI2 | 1 (Frisenda) | 0.54–0.79 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -330,7 +335,11 @@ Se the low-index element semiconductor (0.67–2.0 µm, n ≈ 1.4), Sc2O3 the se
 window (0.36–1.0 µm, n ≈ 3.1). CsPbCl3 completes the halide perovskite series (0.19–1.69 µm, n ≈ 1.74),
 Optiwhite is the low-iron commercial glass (0.30–1.50 µm, n ≈ 1.50), WO3 the electrochromic transition-metal
 oxide (0.30–1.0 µm, n ≈ 1.97), CaSO4 the mid-IR sulfate (transmission window 2.5–2.76 µm, coverage to
-55.6 µm, n ≈ 1.52) and NiPS3 the metal thiophosphate (0.36–1.0 µm, n ≈ 3.01). The
+55.6 µm, n ≈ 1.52) and NiPS3 the metal thiophosphate (0.36–1.0 µm, n ≈ 3.01). PVP is the water-soluble
+vinyl polymer (0.375–1.0 µm, n ≈ 1.52, transparent throughout — the last tabulated-nk organic in the
+database); ReS2 and WS2 join the IV-VI TMD family (transparent 0.95–1.69 µm and 0.67–1.0 µm, n ≈ 3.7–3.9);
+MoO3 is the ALD transition-metal oxide with a short-pass absorption edge near 0.6 µm (transparent
+0.42–0.58 µm, n ≈ 2.23); PbI2 the layered lead halide (transparent 0.54–0.79 µm, n ≈ 3.04). The
 bulk semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
 below the band edge (visible and most of the NIR) and transparent across the mid/far-IR. Ge and the III-V
