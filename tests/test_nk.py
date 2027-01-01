@@ -109,10 +109,11 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "KRS5-CRYSTRAN", "CDTE-CRYSTRAN", "AMTIR1-AMI", "BDNL4-LIGHTPATH", "DIAMOND-CRYSTRAN",
                 "KRS6-CRYSTRAN", "GLS-CRYSTRAN", "AMTIR6-AMI", "CALCITE-O-CRYSTRAN",
                 "LAF3-O-CRYSTRAN", "QUARTZ-O-CRYSTRAN", "BD2-LIGHTPATH",
-                 "GE2SB2TE5-FRANTZ-CRYSTAL", "BI2TE3-ERMOLAEV", "BI2SE3-ERMOLAEV", "PBSE-SUZUKI"]
+                 "GE2SB2TE5-FRANTZ-CRYSTAL", "BI2TE3-ERMOLAEV", "BI2SE3-ERMOLAEV", "PBSE-SUZUKI",
+                 "MOS2-ERMOLAEV-1L", "MOSE2-MUNKHBAT-O", "WSE2-MUNKHBAT-O", "ZRSE2-ZOTEV-E"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 124  # 34 polymers + 12 bulk windows + 7 semis + 71 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 128  # 34 polymers + 12 bulk windows + 7 semis + 75 IR-window crystals
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
@@ -238,6 +239,38 @@ def test_round16_last_tabulated_absorbers():
         assert s.refractive_index > n_hi - 0.3 and s.refractive_index <= n_hi
         tr = sheet_transmission(s, 0.05)
         assert tr.T.max() < 0.01
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_round17_tmd_shelf_completion():
+    lib = Library.load(DEFAULT_LIBRARY)
+    # The last tabulated-nk TMDs: MoS2 (monolayer, the widest window in the shelf), MoSe2 and
+    # WSe2 (few-layer o-rays), ZrSe2 (k=0 everywhere -- a pure window). With SnSe2, MoTe2, ReS2
+    # and WS2 already in the library, the family is complete.
+    mos2 = lib.get("MOS2-ERMOLAEV-1L")
+    assert mos2.family == "IV-VI semiconductor" and mos2.calibrated
+    assert mos2.coverage_um == pytest.approx((0.29, 3.3), abs=0.01)
+    assert mos2.refractive_index > 3.5  # high-index TMD
+    # Above the A/B exciton edge (~0.7 um) it transmits flat to 3.3 um: at 1 mm the whole
+    # 1.0-3.0 um span sits at the (n~3.64) reflection floor.
+    tr = sheet_transmission(mos2, 1.0)
+    m = (tr.wavelength_um >= 1.0) & (tr.wavelength_um <= 3.0)
+    assert tr.T[m].min() == pytest.approx(tr.T[m].max(), abs=0.005)
+    assert tr.T[m].min() > 0.4  # floor of a high-index crystal, not an absorber
+    for pid, n_hi in [("MOSE2-MUNKHBAT-O", 4.3), ("WSE2-MUNKHBAT-O", 4.1)]:
+        s = lib.get(pid)
+        assert s.family == "IV-VI semiconductor" and s.calibrated
+        assert s.coverage_um == pytest.approx((0.3, 1.69), abs=0.01)
+        assert s.refractive_index > n_hi - 0.3 and s.refractive_index <= n_hi
+        tr = sheet_transmission(s, 1.0)
+        m = (tr.wavelength_um >= 1.2) & (tr.wavelength_um <= 1.65)
+        assert tr.T[m].min() == pytest.approx(tr.T[m].max(), abs=0.05)  # near-flat window (MoSe2 keeps an exciton tail)
+        assert tr.T[tr.wavelength_um <= 0.9].max() < 0.05                # exciton absorption below
+    zrse2 = lib.get("ZRSE2-ZOTEV-E")
+    assert zrse2.coverage_um == pytest.approx((0.36, 1.0), abs=0.01)
+    assert zrse2.refractive_index == pytest.approx(2.25, abs=0.02)
+    tr = sheet_transmission(zrse2, 1.0)
+    assert tr.T.min() == pytest.approx(tr.T.max(), abs=1e-6)  # k=0: T at the floor everywhere
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")

@@ -228,6 +228,15 @@ DATASETS = [
     ("Bi2Te3_Ermolaev.yml", "main/Bi2Te3/nk/Ermolaev.yml"),
     ("Bi2Se3_Ermolaev.yml", "main/Bi2Se3/nk/Ermolaev.yml"),
     ("PbSe_Suzuki.yml", "main/PbSe/nk/Suzuki.yml"),
+    # Round-17: the last four tabulated-nk transition-metal dichalcogenides with real windows --
+    # MoS2 (Ermolaev, monolayer: transparent 0.69-3.3 um, the widest TMD window in the database),
+    # MoSe2 and WSe2 (Munkhbat, few-layer o-rays: transparent to 1.69 um) and ZrSe2 (Zotev e-ray:
+    # k=0 everywhere, a pure 0.36-1.0 um window). Together with the existing SnSe2, MoTe2, ReS2
+    # and WS2 entries they complete the TMD shelf. None are polymers -> neat=False.
+    ("MoS2_Ermolaev-1L.yml", "main/MoS2/nk/Ermolaev-1L.yml"),
+    ("MoSe2_Munkhbat-o.yml", "main/MoSe2/nk/Munkhbat-o.yml"),
+    ("WSe2_Munkhbat-o.yml", "main/WSe2/nk/Munkhbat-o.yml"),
+    ("ZrSe2_Zotev-e.yml", "main/ZrSe2/nk/Zotev-e.yml"),
 ]
 
 

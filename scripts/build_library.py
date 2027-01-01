@@ -330,6 +330,20 @@ CATALOGUE = [
         ["Bi2Se3_Ermolaev.yml"], ["inorganic_window"], False),
     ("PBSE-SUZUKI", "Lead selenide (PbSe)", "IV-VI semiconductor",
         ["PbSe_Suzuki.yml"], ["inorganic_window"], False),
+    # Round-17: the last tabulated-nk transition-metal dichalcogenides with real windows -- MoS2
+    # (Ermolaev monolayer: transparent 0.69-3.3 um, the widest TMD window in the database; below
+    # 0.69 um the A/B excitons absorb), MoSe2 and WSe2 (Munkhbat few-layer o-rays, transparent to
+    # 1.69 um) and ZrSe2 (Zotev e-ray: k=0 across the table, a pure 0.36-1.0 um window, n~2.25).
+    # With the existing SnSe2, MoTe2, ReS2 and WS2 entries the TMD shelf is now complete.
+    # Not polymers -> neat=False.
+    ("MOS2-ERMOLAEV-1L", "Molybdenum disulfide (MoS2, monolayer)", "IV-VI semiconductor",
+        ["MoS2_Ermolaev-1L.yml"], ["inorganic_window"], False),
+    ("MOSE2-MUNKHBAT-O", "Molybdenum diselenide (MoSe2)", "IV-VI semiconductor",
+        ["MoSe2_Munkhbat-o.yml"], ["inorganic_window"], False),
+    ("WSE2-MUNKHBAT-O", "Tungsten diselenide (WSe2)", "IV-VI semiconductor",
+        ["WSe2_Munkhbat-o.yml"], ["inorganic_window"], False),
+    ("ZRSE2-ZOTEV-E", "Zirconium diselenide (ZrSe2), e-ray", "IV-VI semiconductor",
+        ["ZrSe2_Zotev-e.yml"], ["inorganic_window"], False),
 ]
 
 

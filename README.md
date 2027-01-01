@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  171 measured spectra)   │                           │ in every band, pass / fail    │
+  │  175 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 124 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 128 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -241,7 +241,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (124), the core library
+### Calibrated materials (128), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -318,6 +318,8 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Phase-change chalcogenide:** Ge2Sb2Te5 (crystalline, opaque twin of the amorphous window) | 1 (Frantz) | 0.35–32.4 µm |
 | **V-VI semiconductor:** Bi2Te3, Bi2Se3 (strong absorbers) | 1 each (Ermolaev) | 0.45–1.5 µm / 0.29–3.3 µm |
 | **IV-VI semiconductor:** PbSe (absorber) | 1 (Suzuki) | 0.23–1.08 µm |
+| **IV-VI TMD:** MoS2 (monolayer), MoSe2, WSe2 | 1 each (Ermolaev, Munkhbat) | 0.69–3.3 µm / 1.08–1.69 µm / 0.93–1.69 µm |
+| **IV-VI TMD:** ZrSe2 (e-ray, k = 0) | 1 (Zotev) | 0.36–1.0 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -385,6 +387,11 @@ k ≈ 0.14–4.3), and PbSe (Suzuki) the IV-VI absorber (0.23–1.08 µm, k ≈ 
 tabulated-nk materials in the database are carried; the remaining scouting candidates (AgGaS2, ZnGeP2,
 SrTiO3, KTP, BiB3O6, the rare-earth oxides, KBr, CdSe, GaN, ZnTe, SiC) are all formula-n or n-only tables
 and cannot give absorption.
+Round-17 completes the transition-metal dichalcogenide shelf: MoS2 (Ermolaev, monolayer) is the widest TMD
+window in the database — transparent 0.69–3.3 µm above the A/B exciton edge, n ~ 3.6 — with MoSe2 and WSe2
+(Munkhbat, few-layer o-rays, transparent to 1.69 µm, n ~ 4.1–4.3) and ZrSe2 (Zotev e-ray, k = 0 across the
+whole table: a pure 0.36–1.0 µm window, n ~ 2.25) joining. With SnSe2, MoTe2, ReS2 and WS2 already in the
+library, every tabulated-nk TMD with a real window is now carried.
 The
 bulk semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
