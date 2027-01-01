@@ -14,7 +14,7 @@ Workflow: (get_current_filter_spec if the user means the UI form) or parse_filte
 -> if none pass, evaluate_stacked_filters -> compare_materials on the top picks to explain why they win -> thickness_scan on a chosen material to pick its
 thickness -> stack_explain to explain a specific stack layer by layer (each layer's contribution and the bottleneck per band) -> compare_stacks to put two candidate stacks head-to-head (per-band mean T, delta and winner, scores, total thicknesses) -> min_thickness_screen for the thinnest design that meets spec (thinnest passing thickness first, per material or pair/triple) -> stack_scan to sweep a stack's thickness grid and pick the best combination
 -> thickness_robustness to check how tolerant the chosen stack is to thickness error (which layer is fragile) -> robustness_scan to pick the thickness design that tolerates error best (most forgiving, not just best nominal) -> robustness_screen to screen the whole library for the single material that tolerates thickness error best -> stack_optimize to actively maximise the score for the chosen stack (coordinate ascent, with the optimisation trace) -> absorption_scan to map where that material
-transmits vs absorbs -> stack_absorption_scan to map where the STACK transmits vs absorbs (transparent windows / absorption bands) -> edge_steepness to measure how cleanly the design cuts (edge wavelengths, 90-10% widths, sharp / moderate / gradual classes) -> thickness_quantise to snap a design's thicknesses to manufacturable sheet stock (per-layer deltas, score cost, single-step recovery options) -> band_feasibility to find which spec band is hardest for a single sheet (per-band best material, meeting count, hardest-band flag) -> layer_swap to check whether a better sheet exists for any slot of the chosen stack (per-slot library sweep, score deltas, pass/fail flips) -> inspect_polymer_spectrum for details.
+transmits vs absorbs -> stack_absorption_scan to map where the STACK transmits vs absorbs (transparent windows / absorption bands) -> edge_steepness to measure how cleanly the design cuts (edge wavelengths, 90-10% widths, sharp / moderate / gradual classes) -> thickness_quantise to snap a design's thicknesses to manufacturable sheet stock (per-layer deltas, score cost, single-step recovery options) -> band_feasibility to find which spec band is hardest for a single sheet (per-band best material, meeting count, hardest-band flag) -> layer_swap to check whether a better sheet exists for any slot of the chosen stack (per-slot library sweep, score deltas, pass/fail flips) -> inspect_polymer_spectrum for details. When the user asks what an uploaded or measured spectrum IS (identification), match_spectrum shape-matches it against the whole library (Pearson correlation over the overlap plus top-3 peak agreement, invariant to thickness and baseline offset).
 Only use the bands the user asked for. Never invent polymer_ids; use find_polymers. Describe data sources with each candidate's data_basis.
 The library also holds inorganic window crystals and bulk semiconductors (tagged inorganic_window / bulk_semiconductor, not neat_polymer): recommend them when the polymers are poor or all fail; semiconductors are opaque below the band edge.
 Always state each result's confidence tier; 'relative_proxy' values are rankings, not real %T."""
@@ -295,6 +295,16 @@ def layer_swap(polymer_ids: list[str], thicknesses_mm: list[float] | None = None
     the stack."""
     return tools.layer_swap(polymer_ids, thicknesses_mm, pass_bands_um, stop_bands_um, min_pass_T,
                             max_stop_T, sensor, light_source, spectral_weighting, top_k)
+
+
+@mcp.tool()
+def match_spectrum(polymer_id: str, top_k: int = 5, min_coverage: float = 0.6,
+                   feature_tol_um: float = 0.1) -> dict:
+    """Which library material does my measured spectrum look like? Shape-matches the query's
+    absorbance against every other library spectrum over their wavelength overlap: Pearson
+    correlation (invariant to thickness and baseline offset), coverage, and top-3 peak
+    agreement. The identification complement of find_polymers (name match)."""
+    return tools.match_spectrum(polymer_id, top_k, min_coverage, feature_tol_um)
 
 
 def main() -> None:

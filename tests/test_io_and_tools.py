@@ -91,7 +91,8 @@ def test_tools_are_json_serialisable():
                 tools.thickness_quantise(["SYN-LWIR"], [1.1], steps_mm=[0.5, 1.0, 2.0],
                                          stop_bands_um=[[3.35, 3.55]]),
                 tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]]),
-                tools.layer_swap(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec)):
+                tools.layer_swap(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
+                tools.match_spectrum("SYN-LWIR")):
         json.dumps(out, allow_nan=False)
 
 
@@ -782,3 +783,47 @@ def test_layer_swap_single_slot_and_errors():
                           stop_bands_um=[[3.35, 3.55]], top_k=0)
     assert [len(s["alternatives"]) for s in tk["slots"]] == [1, 1]
     assert tk["current"]["thicknesses_mm"] == [1.0, 1.0]
+
+
+def test_match_spectrum_shape_invariance(monkeypatch):
+    from ir_filter.engine.models import MeasurementMode, Spectrum
+    from ir_filter.ingest.synthetic import gaussian_bands
+    wl = np.linspace(1.0, 10.0, 400)
+    a = gaussian_bands(wl, [(5.0, 0.6, 1.0)])
+    lib = Library([
+        Spectrum("M-A", "Peak at 5 um", wl, a, MeasurementMode.transmission, ref_thickness_mm=1.0),
+        Spectrum("M-B", "Same peak, scaled + offset", wl, 2.5 * a + 0.3,
+                 MeasurementMode.transmission, ref_thickness_mm=1.0),
+        Spectrum("M-C", "Peak at 9 um", wl, gaussian_bands(wl, [(9.0, 0.6, 1.0)]),
+                 MeasurementMode.transmission, ref_thickness_mm=1.0),
+    ])
+    fake_base = lambda: lib
+    fake_base.cache_clear = lambda: None  # get_library's cache-clear hook calls this
+    monkeypatch.setattr(tools, "_base_library", fake_base)
+    tools.get_library.cache_clear()
+    out = tools.match_spectrum("M-A")
+    assert "error" not in out
+    ids = [m["polymer_id"] for m in out["matches"]]
+    assert ids == ["M-B", "M-C"]  # self excluded; the scaled+offset twin ranks first
+    assert out["best_match"] == "M-B" and out["materials_considered"] == 2
+    b = out["matches"][0]
+    assert b["correlation"] == pytest.approx(1.0, abs=1e-3)  # Pearson ignores thickness and baseline
+    assert b["matched_features"] == 1 and b["mean_feature_shift_um"] == pytest.approx(0.0, abs=0.02)
+    assert b["coverage_fraction"] == pytest.approx(1.0) and b["points"] == 400
+    assert out["matches"][1]["correlation"] < 0.5  # the 9 um peak does not resemble the 5 um one
+    assert out["query"]["polymer_id"] == "M-A" and out["query"]["top_peaks_um"]
+
+
+def test_match_spectrum_demo_and_errors():
+    out = tools.match_spectrum("SYN-LWIR")
+    assert "error" not in out
+    assert out["query"]["polymer_id"] == "SYN-LWIR" and out["query"]["mode"] == "transmission"
+    ids = [m["polymer_id"] for m in out["matches"]]
+    assert "SYN-LWIR" not in ids and out["materials_considered"] == 4
+    corrs = [m["correlation"] for m in out["matches"] if m["correlation"] is not None]
+    assert corrs == sorted(corrs, reverse=True)  # ranked by correlation
+    clr = next(m for m in out["matches"] if m["polymer_id"] == "SYN-CLR")
+    assert clr["correlation"] is None and ids[-1] == "SYN-CLR"  # a flat spectrum has no shape: last
+    assert out["best_match"] in ids and out["scored"] == 4
+    bad = tools.match_spectrum("NOPE")
+    assert "error" in bad and "did_you_mean" in bad

@@ -102,6 +102,10 @@ Rules:
   stack_absorption_scan: it maps the stack's transmission into contiguous transparent windows and absorption
   bands (range, centre, mean and min T each) at the given layer thicknesses -- the stack-level complement of
   absorption_scan (one material) and stack_explain (per-band mean T / bottleneck).
+- When the user asks what an uploaded or measured spectrum IS (or which library material it most resembles), call
+  match_spectrum: it shape-matches the query's absorbance against every other library spectrum -- Pearson
+  correlation over the wavelength overlap (invariant to thickness and baseline offset, so an ATR upload can still
+  match a calibrated entry) plus top-3 peak agreement -- the identification complement of find_polymers (names).
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -325,6 +329,18 @@ _LAYER_SWAP_PROPS = {
     "spectral_weighting": {"type": "boolean", "description": "Weight band means by detector response. Default true"},
     "top_k": {"type": "integer", "description": "Max alternative materials per slot. Default 2"},
 }
+_MATCH_PROPS = {
+    "polymer_id": {"type": "string",
+                   "description": "The query spectrum's exact id (usually a USER-* upload, or any library "
+                                  "material); exact ids come from find_polymers or a screening result"},
+    "top_k": {"type": "integer", "description": "Max matches to return. Default 5"},
+    "min_coverage": {"type": "number",
+                     "description": "Minimum fraction of the query's wavelength range a candidate must "
+                                      "cover to be scored, 0-1. Default 0.6"},
+    "feature_tol_um": {"type": "number",
+                       "description": "Peak-match tolerance in microns for the top-3 feature agreement "
+                                      "count. Default 0.1"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -439,6 +455,13 @@ TOOL_SCHEMAS = [
          "drags this stack down, and what would replace it?' -- the material sweep complement of "
          "stack_optimize (thickness sweep at fixed materials).",
          _LAYER_SWAP_PROPS, ["polymer_ids"]),
+     _fn("match_spectrum", "Which library material does my measured spectrum look like? Shape-matches the "
+          "query's absorbance against every other library spectrum over their wavelength overlap: Pearson "
+          "correlation (invariant to thickness scaling and baseline offset, so an uploaded ATR spectrum can "
+          "still match a calibrated transmission entry), coverage, and top-3 peak agreement within "
+          "feature_tol_um. Answers 'what is this plastic?' -- the identification complement of find_polymers "
+          "(name match); the query's own id is excluded.",
+          _MATCH_PROPS, ["polymer_id"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

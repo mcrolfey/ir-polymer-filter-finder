@@ -221,6 +221,7 @@ Enable **ir-filter** in a chat. The model can then use these tools:
 | `thickness_quantise` | Snap a chosen design's thicknesses to manufacturable sheet stock: per-layer snap deltas, the score the snap costs, and single-step recovery fixes when the snapped design fails (what is the nearest stock design?) |
 | `band_feasibility` | Per spec band, which single sheet can do it: sweeps the whole calibrated library and reports the best material for each band alone (with its best thickness), how many materials meet the band, the band's best margin, and flags the hardest band (which band is the bottleneck?) |
 | `layer_swap` | Per slot of a chosen stack, is there a better sheet? With the thicknesses held fixed, sweeps each slot's material over the whole library (the other layers stay put) and reports the current score, the top alternatives with precomputed score deltas and per-band mean T, and the best swap across the stack (which layer drags the stack down, and what would replace it?) |
+| `match_spectrum` | Which library material does my measured spectrum look like? Shape-matches the query's absorbance against every other spectrum over their wavelength overlap: Pearson correlation (invariant to thickness and baseline offset, so an uploaded ATR spectrum can still match a calibrated entry), coverage and top-3 peak agreement (what is this plastic?) |
 
 **Tip:** keep the web UI open while you chat. Every change to the spec form is saved, so you can say
 *"search my filter specs"* in LM Studio and the model reads the form instead of asking you to retype it.
@@ -555,6 +556,7 @@ at http://127.0.0.1:8000/docs.
 | `POST` | `/api/thickness_quantise` | Snap the design's thicknesses to stock steps, re-evaluate against the spec: per-layer deltas, score cost and single-step recovery options |
 | `POST` | `/api/band_feasibility` | Per spec band, the best single material's mean T (with its best thickness), how many materials meet the band alone and the band's best margin; hardest band flagged |
 | `POST` | `/api/layer_swap` | Per slot of a chosen stack, the best alternative materials at the given thicknesses: score deltas, per-band mean T and pass/fail flips; best swap flagged |
+| `POST` | `/api/match_spectrum` | Rank the library by absorbance-shape similarity to the query spectrum: Pearson correlation over the wavelength overlap, coverage and top-3 peak agreement; the query's own id is excluded |
 | `GET` / `PUT` | `/api/spec` | Read or save the shared filter spec |
 | `POST` | `/api/upload/preview` | Read an uploaded file; returns points, ranges and unit guesses (saves nothing) |
 | `POST` | `/api/upload` | Save an uploaded spectrum (form fields: `file`, `name`, `xunits`, `yunits`, `technique`, `thickness_mm`, `refractive_index`, `family`, `notes`) |

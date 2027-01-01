@@ -1804,6 +1804,96 @@ def layer_swap(polymer_ids: list[str],
                             "re-optimise, re-check.")}
 
 
+def match_spectrum(polymer_id: str, top_k: int = 5, min_coverage: float = 0.6,
+                   feature_tol_um: float = 0.1) -> dict:
+    """Which library material does my measured spectrum LOOK LIKE? Shape-match it against all others.
+
+    The identification-side tool: the query's absorbance and every candidate's absorbance are
+    resampled onto a common grid over their wavelength overlap and scored by the Pearson
+    correlation of the two curves -- invariant to thickness scaling and baseline offset, the two
+    things that differ between an uploaded ATR measurement and a calibrated transmission spectrum.
+    Also reports absorption-feature agreement: the query's top-3 peaks matched against the nearest
+    candidate peak within feature_tol_um. Candidates whose overlap covers less than min_coverage
+    of the query's range are skipped. The query's own id is excluded. Answers "what is this
+    plastic?" -- find_polymers matches names, this matches spectra.
+    """
+    lib = get_library()
+    try:
+        q = lib.get(polymer_id)
+    except KeyError:
+        guess = find_polymers(re.sub(r"[-_]", " ", polymer_id).split()[0] if polymer_id else "")["polymers"][:8]
+        return {"error": f"Unknown polymer_id {polymer_id!r}. Use an exact id from a tool result or find_polymers.",
+                "did_you_mean": [g["polymer_id"] for g in guess]}
+    qw, qA = q.wavelength_um, q.absorbance
+    if len(qw) < 3:
+        return {"error": "The query spectrum needs at least 3 wavelength points"}
+    q_lo, q_hi = float(qw.min()), float(qw.max())
+    q_span = q_hi - q_lo
+
+    def top_peaks(wl, A, n_feat: int = 3) -> list[float]:
+        """Wavelengths of the n_feat largest smoothed local maxima (deterministic, no scipy)."""
+        n = len(A)
+        w = max(1, n // 50)
+        s = A if w == 1 else np.convolve(A, np.ones(w) / w, mode="same")
+        idx = [i for i in range(1, n - 1) if s[i] >= s[i - 1] and s[i] > s[i + 1]]
+        idx.sort(key=lambda i: -s[i])
+        return [float(wl[i]) for i in idx[:n_feat]]
+
+    q_peaks = top_peaks(qw, qA)
+    matches: list[dict] = []
+    skipped = 0
+    for s in lib.all():
+        if s.polymer_id == q.polymer_id:
+            continue
+        sw, sA = s.wavelength_um, s.absorbance
+        lo, hi = max(q_lo, float(sw.min())), min(q_hi, float(sw.max()))
+        cov = (hi - lo) / q_span if q_span > 0 else 0.0
+        m = (qw >= lo) & (qw <= hi)
+        if hi <= lo or cov < min_coverage or int(m.sum()) < 8:
+            skipped += 1
+            continue
+        cw = qw[m]
+        Aq, Ac = qA[m], np.interp(cw, sw, sA)
+        r = None if (np.std(Aq) < 1e-12 or np.std(Ac) < 1e-12) else float(np.corrcoef(Aq, Ac)[0, 1])
+        c_peaks = top_peaks(cw, Ac)
+        matched, shifts = 0, []
+        for ql in q_peaks:
+            if c_peaks:
+                nearest = min(c_peaks, key=lambda p: abs(p - ql))
+                if abs(nearest - ql) <= feature_tol_um:
+                    matched += 1
+                    shifts.append(abs(nearest - ql))
+        matches.append({"polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+                        "correlation": None if r is None else round(r, 4),
+                        "coverage_um": [round(lo, 3), round(hi, 3)],
+                        "coverage_fraction": round(cov, 3), "points": int(m.sum()),
+                        "matched_features": matched,
+                        "mean_feature_shift_um": round(float(np.mean(shifts)), 3) if shifts else None,
+                        "confidence": "calibrated_transmission" if s.calibrated else "relative_proxy"})
+    matches.sort(key=lambda d: (d["correlation"] is not None,
+                                d["correlation"] if d["correlation"] is not None else -1.0,
+                                d["coverage_fraction"], d["matched_features"]), reverse=True)
+    return {"query": {"polymer_id": q.polymer_id, "name": q.name, "family": q.family,
+                      "mode": q.mode.value, "coverage_um": [round(q_lo, 3), round(q_hi, 3)],
+                      "n_points": int(len(qw)), "top_peaks_um": [round(p, 3) for p in q_peaks],
+                      "confidence": "calibrated_transmission" if q.calibrated else "relative_proxy"},
+            "matches": matches[:max(1, int(top_k))],
+            "best_match": matches[0]["polymer_id"] if matches else None,
+            "materials_considered": len(lib.all()) - 1, "scored": len(matches),
+            "skipped_low_coverage": skipped,
+            "how_to_read": ("matches rank the library by absorbance SHAPE against the query over the "
+                            "wavelength overlap: correlation is the Pearson r of the two curves "
+                            "(thickness- and baseline-invariant, so an uploaded ATR spectrum can still "
+                            "match a calibrated transmission entry), coverage_fraction is the fraction of "
+                            "the query's range the candidate covers (below min_coverage it is skipped), "
+                            "matched_features counts the query's top-3 absorption peaks that have a "
+                            "candidate peak within feature_tol_um, and mean_feature_shift_um is the mean "
+                            "peak mismatch. The query's own id is excluded. Correlation is shape only: a "
+                            "flat spectrum has no shape (correlation None, ranked last), and ATR vs "
+                            "transmission band shapes differ somewhat -- weigh peak positions and family "
+                            "too, then confirm with inspect_polymer_spectrum.")}
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1828,6 +1918,7 @@ TOOLS = {
     "thickness_quantise": thickness_quantise,
     "band_feasibility": band_feasibility,
     "layer_swap": layer_swap,
+    "match_spectrum": match_spectrum,
 }
 
 
