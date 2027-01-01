@@ -110,10 +110,11 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "KRS6-CRYSTRAN", "GLS-CRYSTRAN", "AMTIR6-AMI", "CALCITE-O-CRYSTRAN",
                 "LAF3-O-CRYSTRAN", "QUARTZ-O-CRYSTRAN", "BD2-LIGHTPATH",
                  "GE2SB2TE5-FRANTZ-CRYSTAL", "BI2TE3-ERMOLAEV", "BI2SE3-ERMOLAEV", "PBSE-SUZUKI",
-                 "MOS2-ERMOLAEV-1L", "MOSE2-MUNKHBAT-O", "WSE2-MUNKHBAT-O", "ZRSE2-ZOTEV-E"]
+                 "MOS2-ERMOLAEV-1L", "MOSE2-MUNKHBAT-O", "WSE2-MUNKHBAT-O", "ZRSE2-ZOTEV-E",
+                  "AL-ZNO-SHKONDIN", "CEF3-RODRIGUEZ-DE-MARCOS", "IN2O3-SNO2-KONIG"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 128  # 34 polymers + 12 bulk windows + 7 semis + 75 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 132  # 35 polymers + 12 bulk windows + 7 semis + 78 IR-window crystals
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
@@ -271,6 +272,49 @@ def test_round17_tmd_shelf_completion():
     assert zrse2.refractive_index == pytest.approx(2.25, abs=0.02)
     tr = sheet_transmission(zrse2, 1.0)
     assert tr.T.min() == pytest.approx(tr.T.max(), abs=1e-6)  # k=0: T at the floor everywhere
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_round18_last_windows_and_conductor():
+    lib = Library.load(DEFAULT_LIBRARY)
+    # Round 18: the last real tabulated-nk materials outside the TMD shelf -- an Al:ZnO
+    # nanopillar metamaterial (the library's only mid/far-IR absorber), a CeF3 film edge,
+    # ITO-family In2O3-SnO2, and the conducting polymer PEDOT:PSS.
+    alzno = lib.get("AL-ZNO-SHKONDIN")
+    assert alzno.family == "oxide crystal" and alzno.calibrated
+    assert alzno.coverage_um == pytest.approx((2.0, 20.0), abs=0.01)
+    assert alzno.refractive_index < 1.0  # an effective medium: below any dense solid
+    tr = sheet_transmission(alzno, 0.05)
+    assert tr.T.max() < 0.001  # a pure 2-20 um absorber: nothing gets through even at 50 um
+    cef3 = lib.get("CEF3-RODRIGUEZ-DE-MARCOS")
+    assert cef3.family == "fluoride crystal" and cef3.calibrated
+    assert cef3.coverage_um == pytest.approx((0.03, 2.02), abs=0.01)
+    assert cef3.refractive_index == pytest.approx(1.62, abs=0.02)
+    tr = sheet_transmission(cef3, 0.05)
+    m_edge = (tr.wavelength_um >= 0.5) & (tr.wavelength_um <= 0.6)
+    m_win = tr.wavelength_um >= 1.9
+    assert tr.T[m_edge].max() < 0.05 and tr.T[m_win].max() > 0.5  # the absorption edge, end to end
+    tr1 = sheet_transmission(cef3, 1.0)
+    m_vis = (tr1.wavelength_um >= 0.4) & (tr1.wavelength_um <= 0.6)
+    assert tr1.T[m_vis].max() < 1e-4  # at 1 mm the edge closes: opaque through the visible
+    ito = lib.get("IN2O3-SNO2-KONIG")
+    assert ito.family == "oxide crystal" and ito.calibrated
+    assert ito.coverage_um == pytest.approx((0.25, 1.0), abs=0.01)
+    assert ito.refractive_index == pytest.approx(1.83, abs=0.02)
+    tr = sheet_transmission(ito, 0.05)
+    m_green = (tr.wavelength_um >= 0.5) & (tr.wavelength_um <= 0.65)
+    m_uv = (tr.wavelength_um >= 0.26) & (tr.wavelength_um <= 0.30)
+    assert tr.T[m_green].max() > 0.02 and tr.T[m_uv].max() < 0.001  # thin-film TCO: green window, UV edge
+    assert sheet_transmission(ito, 0.1).T.max() < 0.01  # 100 um is already opaque
+    pedot = lib.get("PEDOT-PSS-CHEN")
+    assert pedot.family == "conjugated polymer" and pedot.calibrated
+    assert pedot.flags == ["nk_derived", "neat_polymer", "thin_film_semiconductor"]
+    assert pedot.coverage_um == pytest.approx((0.30, 1.10), abs=0.01)
+    assert pedot.refractive_index == pytest.approx(1.57, abs=0.02)
+    tr = sheet_transmission(pedot, 0.05)
+    m_nuv = (tr.wavelength_um >= 0.30) & (tr.wavelength_um <= 0.40)
+    m_nir = (tr.wavelength_um >= 0.9) & (tr.wavelength_um <= 1.10)
+    assert tr.T[m_nuv].max() > 0.3 and tr.T[m_nir].max() < 0.001  # near-UV window, red/NIR edge
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")

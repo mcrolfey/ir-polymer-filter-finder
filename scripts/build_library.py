@@ -344,6 +344,21 @@ CATALOGUE = [
         ["WSe2_Munkhbat-o.yml"], ["inorganic_window"], False),
     ("ZRSE2-ZOTEV-E", "Zirconium diselenide (ZrSe2), e-ray", "IV-VI semiconductor",
         ["ZrSe2_Zotev-e.yml"], ["inorganic_window"], False),
+    # Round-18: the last real tabulated-nk materials outside the TMD shelf. Al:ZnO is a
+    # nanopillar-array metamaterial (Shkondin) and the library's only mid/far-IR absorber past
+    # 3.3 um (k ~ 1-10 across 2-20 um); CeF3 joins the fluoride shelf with a visible-to-NIR
+    # absorption edge (Rodriguez-de Marcos); ITO-family In2O3-SnO2 nanocrystals (Konig) bring
+    # the transparent-conducting-oxide family; PEDOT:PSS (Chen) is the archetypal conducting
+    # polymer, parsed from split tabulated-n/k blocks like the Kamptner films. Not polymers
+    # except PEDOT:PSS -> neat=False on the first three.
+    ("AL-ZNO-SHKONDIN", "Aluminium-doped ZnO nanopillar array (Al:ZnO metamaterial)", "oxide crystal",
+        ["Al-ZnO_Shkondin.yml"], ["inorganic_window"], False),
+    ("CEF3-RODRIGUEZ-DE-MARCOS", "Cerium fluoride (CeF3)", "fluoride crystal",
+        ["CeF3_Rodriguez-de Marcos.yml"], ["inorganic_window"], False),
+    ("IN2O3-SNO2-KONIG", "Indium oxide-tin oxide (In2O3-SnO2, ITO family)", "oxide crystal",
+        ["In2O3-SnO2_Konig.yml"], ["inorganic_window"], False),
+    ("PEDOT-PSS-CHEN", "PEDOT:PSS (conducting polymer film, Clevios AI 4083)", "conjugated polymer",
+        ["PEDOT-PSS_Chen.yml"], ["thin_film_semiconductor"]),
 ]
 
 

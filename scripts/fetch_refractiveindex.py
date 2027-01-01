@@ -237,6 +237,17 @@ DATASETS = [
     ("MoSe2_Munkhbat-o.yml", "main/MoSe2/nk/Munkhbat-o.yml"),
     ("WSe2_Munkhbat-o.yml", "main/WSe2/nk/Munkhbat-o.yml"),
     ("ZrSe2_Zotev-e.yml", "main/ZrSe2/nk/Zotev-e.yml"),
+    # Round-18: the last real tabulated-nk materials outside the TMD shelf -- Al:ZnO nanopillar
+    # metamaterial (Shkondin: a 2-20 um mid/far-IR absorber, k ~ 1-10), CeF3 films (Rodriguez-de
+    # Marcos, the self-consistent MgF2/LaF3/CeF3 study: an absorption edge from k ~ 0.006 at
+    # 0.4 um down to 0.001 at 2 um), ITO-family In2O3-SnO2 nanocrystals (Konig: 0.25-1.0 um,
+    # k 0.003-0.58) and PEDOT:PSS (Chen, Clevios AI 4083: the library's conducting polymer,
+    # split tabulated-n/k blocks, 0.30-1.10 um). CR-39/NOA-61/SU-8/Eukitt/NAS-21/Tl salts turned
+    # out to be formula or n-only on profiling. The first three are not polymers -> neat=False.
+    ("Al-ZnO_Shkondin.yml", "other/doped crystals/Al-ZnO/nk/Shkondin.yml"),
+    ("CeF3_Rodriguez-de Marcos.yml", "main/CeF3/nk/Rodriguez-de Marcos.yml"),
+    ("In2O3-SnO2_Konig.yml", "other/mixed crystals/In2O3-SnO2/nk/Konig.yml"),
+    ("PEDOT-PSS_Chen.yml", "other/mixed organic/PEDOT-PSS/nk/Chen.yml"),
 ]
 
 

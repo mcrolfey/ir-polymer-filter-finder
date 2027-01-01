@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  175 measured spectra)   │                           │ in every band, pass / fail    │
+  │  179 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 128 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 132 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -242,7 +242,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (128), the core library
+### Calibrated materials (132), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -321,6 +321,9 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **IV-VI semiconductor:** PbSe (absorber) | 1 (Suzuki) | 0.23–1.08 µm |
 | **IV-VI TMD:** MoS2 (monolayer), MoSe2, WSe2 | 1 each (Ermolaev, Munkhbat) | 0.69–3.3 µm / 1.08–1.69 µm / 0.93–1.69 µm |
 | **IV-VI TMD:** ZrSe2 (e-ray, k = 0) | 1 (Zotev) | 0.36–1.0 µm |
+| **Oxide:** Al-ZnO nanopillars, In2O3-SnO2 | 1 each (Shkondin, König) | 2.0–20 µm / 0.25–1.0 µm |
+| **Fluoride:** CeF3 (absorption edge) | 1 (Rodríguez-de Marcos) | 0.03–2.02 µm |
+| **Conjugated polymer:** PEDOT:PSS | 1 (Chen) | 0.30–1.10 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -393,6 +396,15 @@ window in the database — transparent 0.69–3.3 µm above the A/B exciton edge
 (Munkhbat, few-layer o-rays, transparent to 1.69 µm, n ~ 4.1–4.3) and ZrSe2 (Zotev e-ray, k = 0 across the
 whole table: a pure 0.36–1.0 µm window, n ~ 2.25) joining. With SnSe2, MoTe2, ReS2 and WS2 already in the
 library, every tabulated-nk TMD with a real window is now carried.
+Round-18 takes the last real tabulated-nk materials outside the TMD shelf. The Al:ZnO nanopillar array
+(Shkondin) is an effective-medium metamaterial -- n below 1 -- and the library's only absorber whose
+range reaches past 3.3 um: opaque from 2 to 20 um, the mid/far-IR counterpart to the visible absorbers.
+CeF3 (Rodríguez-de Marcos, the self-consistent MgF2/LaF3/CeF3 study) joins the fluoride shelf with a
+visible-to-NIR absorption edge (k ~ 0.006 at 0.4 um down to 0.001 at 2 um). ITO-family In2O3-SnO2 (König)
+brings the transparent-conducting-oxide family: a thin-film green window under a sharp UV edge. And
+PEDOT:PSS (Chen, Clevios AI 4083) is the archetypal conducting polymer, parsed from split tabulated-n/k
+blocks. CR-39, NOA-61, SU-8, Eukitt, NAS-21 and the Tl salts were profiled and turned out to be formula
+or n-only tables.
 The
 bulk semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque
