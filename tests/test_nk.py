@@ -108,10 +108,11 @@ def test_crystals_are_inorganic_window_not_neat_polymer():
                 "RES2-MUNKHBAT-BETA", "WS2-ZOTEV-O", "MOO3-VOS", "PBI2-FRISENDA",
                 "KRS5-CRYSTRAN", "CDTE-CRYSTRAN", "AMTIR1-AMI", "BDNL4-LIGHTPATH", "DIAMOND-CRYSTRAN",
                 "KRS6-CRYSTRAN", "GLS-CRYSTRAN", "AMTIR6-AMI", "CALCITE-O-CRYSTRAN",
-                "LAF3-O-CRYSTRAN", "QUARTZ-O-CRYSTRAN", "BD2-LIGHTPATH"]
+                "LAF3-O-CRYSTRAN", "QUARTZ-O-CRYSTRAN", "BD2-LIGHTPATH",
+                 "GE2SB2TE5-FRANTZ-CRYSTAL", "BI2TE3-ERMOLAEV", "BI2SE3-ERMOLAEV", "PBSE-SUZUKI"]
     assert all(lib.get(pid).flags == ["nk_derived", "inorganic_window"] for pid in crystals)
     assert "neat_polymer" in lib.get("PMMA-ZHANG-MITSUBISHI").flags  # polymers keep their claim
-    assert sum(s.calibrated for s in lib.all()) == 120  # 34 polymers + 12 bulk windows + 7 semis + 67 IR-window crystals
+    assert sum(s.calibrated for s in lib.all()) == 124  # 34 polymers + 12 bulk windows + 7 semis + 71 IR-window crystals
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
@@ -213,6 +214,30 @@ def test_round15_bd2_and_vendor_merges():
     m = (tr.wavelength_um >= 3.0) & (tr.wavelength_um <= 8.0)
     assert tr.T[m].min() > floor - 0.02  # the new 3-8 um MWIR window sits at the reflection floor
     assert tr.T[(tr.wavelength_um >= 25.0) & (tr.wavelength_um <= 45.0)].max() < 0.01  # Kaiser's resonance kept
+
+
+@pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")
+def test_round16_last_tabulated_absorbers():
+    lib = Library.load(DEFAULT_LIBRARY)
+    # The crystalline phase of the phase-change alloy, beside the transparent amorphous one:
+    # same composition, same family, opposite optical role -- opaque 0.35-32.4 um, n~5.8.
+    gst = lib.get("GE2SB2TE5-FRANTZ-CRYSTAL")
+    assert gst.family == "phase-change chalcogenide" and gst.calibrated
+    assert gst.coverage_um == pytest.approx((0.35, 32.4), abs=0.01)
+    assert lib.get("GE2SB2TE5-FRANTZ-AMORPH").family == "phase-change chalcogenide"
+    tr = sheet_transmission(gst, 0.05)
+    m = (tr.wavelength_um >= 0.4) & (tr.wavelength_um <= 10.0)
+    assert tr.T[m].max() < 0.01  # a pure absorber: no window anywhere on its range
+    # The two bismuth chalcogenides (new "V-VI semiconductor" family) and PbSe (IV-VI absorber):
+    # strong absorbers, all opaque across their whole coverage.
+    for pid, cov, n_hi in [("BI2TE3-ERMOLAEV", (0.45, 1.5), 7.4),
+                           ("BI2SE3-ERMOLAEV", (0.29, 3.3), 5.2),
+                           ("PBSE-SUZUKI", (0.23, 1.08), 5.2)]:
+        s = lib.get(pid)
+        assert s.coverage_um == pytest.approx(cov, abs=0.01)
+        assert s.refractive_index > n_hi - 0.3 and s.refractive_index <= n_hi
+        tr = sheet_transmission(s, 0.05)
+        assert tr.T.max() < 0.01
 
 
 @pytest.mark.skipif(not (DEFAULT_LIBRARY / "index.sqlite").exists(), reason="run scripts/build_library.py")

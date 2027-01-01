@@ -14,7 +14,7 @@ thermal camera, or an amber film that blocks visible light but passes near-infra
   ┌──────────────────────────┐   exact physics, no LLM   ┌──────────────────────────────┐
   │ Screening engine         │ ───────────────────────▶ │ Ranked sheets & stacks,       │
   │ (Beer–Lambert, Fresnel,  │                           │ best thickness, % transmitted │
-  │  167 measured spectra)   │                           │ in every band, pass / fail    │
+  │  171 measured spectra)   │                           │ in every band, pass / fail    │
   └──────────────────────────┘                           └──────────────────────────────┘
         ▲                                                            │
         │ optional: a local LLM turns plain English into a spec      ▼
@@ -74,7 +74,7 @@ python -m venv .venv
 .venv\Scripts\python scripts\fetch_refractiveindex.py
 .venv\Scripts\python scripts\build_library.py
 ```
-This gives the 120 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
+This gives the 124 calibrated materials. Without it, the tool falls back to a small synthetic demo library.
 See [The material library](#the-material-library) to add the 47 optional open-data spectra.
 
 **3. Start the app**
@@ -240,7 +240,7 @@ Any OpenAI-compatible endpoint works (vLLM, Ollama, OpenAI, ...). Set `IRFF_BASE
 
 ## The material library
 
-### Calibrated materials (120), the core library
+### Calibrated materials (124), the core library
 Built by `scripts/build_library.py` from the
 [refractiveindex.info database](https://github.com/polyanskiy/refractiveindex.info-database) (CC0). Each
 uses the measured extinction coefficient *k*, so transmission is correct at any thickness.
@@ -314,6 +314,9 @@ uses the measured extinction coefficient *k*, so transmission is correct at any 
 | **Fluoride crystal:** LaF3 (o-ray) | 1 (Crystran) | 0.26–15 µm |
 | **Quartz crystal:** quartz (crystalline SiO2, o-ray) | 1 (Crystran) | 0.19–5 µm |
 | **Chalcogenide glass:** BD-2 (Black Diamond-2, Ge28Sb12Se60) | 1 (Lightpath) | 3–14 µm |
+| **Phase-change chalcogenide:** Ge2Sb2Te5 (crystalline, opaque twin of the amorphous window) | 1 (Frantz) | 0.35–32.4 µm |
+| **V-VI semiconductor:** Bi2Te3, Bi2Se3 (strong absorbers) | 1 each (Ermolaev) | 0.45–1.5 µm / 0.29–3.3 µm |
+| **IV-VI semiconductor:** PbSe (absorber) | 1 (Suzuki) | 0.23–1.08 µm |
 
 The organic semiconductors are thin-film research materials with strong, sharp visible absorption. They are
 physically valid, but you can't buy them as sheets, so they are tagged *thin-film semiconductor*. The
@@ -373,6 +376,14 @@ with a tabulated nk table (BD-6 is formula-n only), transparent to 14 µm with a
 transparent short end — the Kaiser table alone is the resonance-dominated, effectively opaque 10–80 µm phonon
 table. CaF2's stored n (≈1.52) is now a UV-weighted median of the dense 0.12–0.25 µm cluster, as with the
 quartz o-ray; its IR values run ≈1.32–1.42.
+Round-16 completes the phase-change pair: crystalline Ge2Sb2Te5 (Frantz) is the opaque twin of the amorphous
+window — no transmission anywhere on 0.35–32.4 µm, n ≈ 5.8, where the amorphous state transmits 1.6–29.6 µm —
+the phase-change contrast the memory effect is made of. Bi2Te3 and Bi2Se3 (Ermolaev) are the strong-absorber
+bismuth chalcogenides (new *V-VI semiconductor* family: 0.45–1.5 µm with k ≈ 2.9–5.1, and 0.29–3.3 µm with
+k ≈ 0.14–4.3), and PbSe (Suzuki) the IV-VI absorber (0.23–1.08 µm, k ≈ 0.77–4.2). With these four the last
+tabulated-nk materials in the database are carried; the remaining scouting candidates (AgGaS2, ZnGeP2,
+SrTiO3, KTP, BiB3O6, the rare-earth oxides, KBr, CdSe, GaN, ZnTe, SiC) are all formula-n or n-only tables
+and cannot give absorption.
 The
 bulk semiconductors (Ge, Si, GaAs, InSb, InAs, GaSb, InP, GaP, AlSb) are
 single-crystal IR-window materials, tagged *bulk semiconductor*: measured complex index of the solid, opaque

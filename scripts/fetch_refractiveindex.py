@@ -216,6 +216,18 @@ DATASETS = [
     ("BD2_Lightpath.yml", "specs/lightpath/infrared/BD-2.yml"),
     ("Ge_Crystran.yml", "specs/crystran/optical/Ge.yml"),
     ("CaF2_Crystran.yml", "specs/crystran/optical/CaF2.yml"),
+    # Round-16: the last tabulated-nk absorbers left in the database -- Ge2Sb2Te5 crystal
+    # (Frantz, the crystalline twin of the amorphous phase-change entry: opaque 0.35-32.4 um,
+    # k 0.06-3.5, where the amorphous state transmits 1.6-29.6 um); Bi2Te3 and Bi2Se3
+    # (Ermolaev, strong absorbers: 0.45-1.5 um with k 2.9-5.1, and 0.29-3.3 um with k
+    # 0.14-4.3); and PbSe (Suzuki, the IV-VI absorber, 0.23-1.08 um, k 0.77-4.2). Everything
+    # else tabulated is already carried; the remaining candidates (AgGaS2, ZnGeP2, SrTiO3,
+    # KTP, BiBO, the rare-earth oxides, KBr, CdSe, GaN, ZnTe, SiC, the Hoya specs) are
+    # formula-n or n-only and cannot give absorption. None are polymers -> neat=False.
+    ("Ge2Sb2Te5_Frantz-crystal.yml", "main/Ge2Sb2Te5/nk/Frantz-crystal.yml"),
+    ("Bi2Te3_Ermolaev.yml", "main/Bi2Te3/nk/Ermolaev.yml"),
+    ("Bi2Se3_Ermolaev.yml", "main/Bi2Se3/nk/Ermolaev.yml"),
+    ("PbSe_Suzuki.yml", "main/PbSe/nk/Suzuki.yml"),
 ]
 
 

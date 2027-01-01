@@ -317,6 +317,19 @@ CATALOGUE = [
     # 0.22-166.67 um, so the Crystran table would add only a 0.12-0.22 um edge sliver.
     ("BD2-LIGHTPATH", "BD-2 (Black Diamond-2) chalcogenide glass", "chalcogenide glass",
         ["BD2_Lightpath.yml"], ["inorganic_window"], False),
+    # Round-16: the last tabulated-nk absorbers in the database -- the crystalline phase of the
+    # phase-change alloy (Ge2Sb2Te5, Frantz: opaque 0.35-32.4 um beside the amorphous window
+    # above -- the phase-change contrast the memory effect is made of), the two bismuth
+    # chalcogenides (Bi2Te3 and Bi2Se3, Ermolaev, strong absorbers -- new "V-VI semiconductor"
+    # family) and PbSe (Suzuki, the IV-VI absorber). Not polymers -> neat=False.
+    ("GE2SB2TE5-FRANTZ-CRYSTAL", "Germanium antimony telluride (Ge2Sb2Te5, crystalline)",
+        "phase-change chalcogenide", ["Ge2Sb2Te5_Frantz-crystal.yml"], ["inorganic_window"], False),
+    ("BI2TE3-ERMOLAEV", "Bismuth telluride (Bi2Te3)", "V-VI semiconductor",
+        ["Bi2Te3_Ermolaev.yml"], ["inorganic_window"], False),
+    ("BI2SE3-ERMOLAEV", "Bismuth selenide (Bi2Se3)", "V-VI semiconductor",
+        ["Bi2Se3_Ermolaev.yml"], ["inorganic_window"], False),
+    ("PBSE-SUZUKI", "Lead selenide (PbSe)", "IV-VI semiconductor",
+        ["PbSe_Suzuki.yml"], ["inorganic_window"], False),
 ]
 
 
