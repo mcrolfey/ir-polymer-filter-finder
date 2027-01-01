@@ -1894,6 +1894,130 @@ def match_spectrum(polymer_id: str, top_k: int = 5, min_coverage: float = 0.6,
                             "too, then confirm with inspect_polymer_spectrum.")}
 
 
+def spectrum_qa(polymer_id: str) -> dict:
+    """Is this spectrum clean enough to trust? Quality metrics on any stored spectrum.
+
+    The identification pipeline's quality gate, before match_spectrum (or any user of the
+    spectrum) relies on it. All numbers are computed here: point count and sampling evenness,
+    high-frequency noise (RMS of the second difference, the standard derivative-noise
+    estimator), single-point spikes (deviation from a 7-point rolling median), flat plateaus
+    (runs of identical values at the trace maximum -- detector clipping/saturation shows up as
+    these), baseline
+    offset, dynamic range and feature count. Verdict is "clean" or a list of cautions with
+    plain-English advice, plus whether the spectrum has enough shape for match_spectrum.
+    Works on any library material, so a suspicious built-in entry can be checked too.
+    """
+    lib = get_library()
+    try:
+        s = lib.get(polymer_id)
+    except KeyError:
+        guess = find_polymers(re.sub(r"[-_]", " ", polymer_id).split()[0] if polymer_id else "")["polymers"][:8]
+        return {"error": f"Unknown polymer_id {polymer_id!r}. Use an exact id from a tool result or find_polymers.",
+                "did_you_mean": [g["polymer_id"] for g in guess]}
+    wl, A = s.wavelength_um, s.absorbance
+    n = len(wl)
+    if n < 3:
+        return {"error": "The spectrum needs at least 3 points"}
+
+    # Sampling: evenness of the wavelength grid.
+    dw = np.diff(wl)
+    med_dw = float(np.median(dw))
+    spacing_ratio = float(dw.max() / med_dw) if med_dw > 0 else float("inf")
+
+    # Noise: RMS of the second difference (white noise on A gives std(d2) = sqrt(6) * sigma).
+    d2 = A[2:] - 2 * A[1:-1] + A[:-2]
+    noise_rms = float(np.sqrt(np.mean(d2 ** 2)) / np.sqrt(6.0))
+    a_min, a_max = float(A.min()), float(A.max())
+    a_range = a_max - a_min
+
+    # Spikes: interior points far from a 7-point rolling median AND larger than both their
+    # neighbours' deviations (a genuine single-point outlier, not a sharp peak tip or an edge).
+    # The floor scales with the dynamic range: an nk-derived absorber can carry a 40000 absorbance
+    # range, where a 0.02 excursion is nothing.
+    roll = np.array([np.median(A[max(0, i - 3):i + 4]) for i in range(n)])
+    dev = np.abs(A - roll)
+    mad = float(np.median(dev))
+    spike_thr = max(6.0 * mad, 0.005 * a_range, 0.02)
+    spikes = [i for i in range(3, n - 3)
+              if dev[i] > spike_thr and dev[i] > 2.0 * max(dev[i - 1], dev[i + 1])]
+    spike_frac = len(spikes) / n
+    worst_spike = float(dev[max(spikes, key=lambda i: dev[i])]) if spikes else 0.0
+
+    # Plateaus: runs of >= 5 bit-identical values at the trace maximum -- what detector
+    # clipping/saturation leaves behind (a smooth tail is flat to ~1e-6 per step but not identical).
+    same = np.diff(A) == 0.0
+    at_max = A >= A.max() - 1e-12
+    run, plateau_pts = 0, 0
+    for i in range(len(same)):
+        run = run + 1 if same[i] else 0
+        if run >= 5 and at_max[i]:
+            plateau_pts += 1
+    plateau_frac = plateau_pts / n
+
+    # Feature count: local maxima of a light 5-point smooth standing above 10% of the range.
+    s5 = np.convolve(A, np.ones(min(5, n)) / min(5, n), mode="same")
+    feats = sum(1 for i in range(1, n - 1)
+                if s5[i] >= s5[i - 1] and s5[i] > s5[i + 1] and s5[i] - a_min > 0.1 * a_range)
+
+    problems, advice = [], []
+    if n < 50:
+        problems.append("coarse_sampling")
+        advice.append(f"only {n} points: resample or measure at finer spacing for peak positions to be meaningful")
+    if spacing_ratio > 5:
+        problems.append("uneven_sampling")
+        advice.append(f"the wavelength grid jumps by up to {spacing_ratio:.1f}x the median step: "
+                      "match_spectrum resamples itself, but a manual point-by-point comparison wants a "
+                      "uniform grid")
+    noise_pct = 100.0 * noise_rms / a_range if a_range > 1e-9 else 0.0  # flat: no relative noise to speak of
+    if noise_pct > 2.0:
+        problems.append("noisy")
+        advice.append(f"high-frequency noise is {noise_pct:.1f}% of the dynamic range: average several "
+                      "scans or smooth before reading small peaks")
+    if spike_frac > 0.02:
+        problems.append("spiky")
+        advice.append(f"{len(spikes)} single-point spikes (worst deviation {worst_spike:.3f} absorbance): "
+                      "cosmic rays or bad pixels -- remove them")
+    if a_range < 0.05:
+        problems.append("nearly_flat")
+        advice.append("the whole spectrum spans less than 0.05 absorbance: no measurable features, "
+                      "so shape matching has nothing to work with")
+    if plateau_frac > 0.25 and a_range >= 0.05:
+        problems.append("flat_plateaus")
+        advice.append(f"{100 * plateau_frac:.0f}% of the points sit on flat plateaus: the detector "
+                      "clipped (saturation or a dark trace) -- re-measure with a different gain")
+
+    # match_spectrum resamples onto a common grid itself, so uneven sampling does not block it;
+    # only a shapeless (flat) or tiny spectrum does.
+    shape_ok = a_range >= 0.05 and n >= 20
+    return {
+        "polymer_id": s.polymer_id, "name": s.name, "family": s.family,
+        "mode": s.mode.value, "confidence": "calibrated_transmission" if s.calibrated else "relative_proxy",
+        "coverage_um": [round(s.coverage_um[0], 3), round(s.coverage_um[1], 3)],
+        "n_points": n, "median_spacing_um": round(med_dw, 4), "spacing_ratio": round(spacing_ratio, 2),
+        "noise_rms": round(noise_rms, 4), "noise_pct_of_range": round(noise_pct, 2),
+        "spike_count": len(spikes), "worst_spike_dev": round(worst_spike, 4),
+        "plateau_fraction": round(plateau_frac, 3),
+        "baseline_min_absorbance": round(a_min, 4), "absorbance_range": round(a_range, 4),
+        "feature_count": feats,
+        "verdict": "clean" if not problems else "caution",
+        "problems": problems, "advice": advice,
+        "match_spectrum_ready": shape_ok,
+        "how_to_read": ("noise_rms is the RMS of the second difference divided by sqrt(6) -- the standard "
+                        "white-noise estimator, in absorbance units; noise_pct_of_range compares it to the "
+                        "spectrum's dynamic range. spike_count counts single points more than max(6x median "
+                        "deviation, 0.5% of the dynamic range, 0.02) away from a 7-point rolling median and "
+                        "more than twice their "
+                        "neighbours' deviation (an isolated single point, not a peak tip; the 3-point "
+                        "edges are excluded). plateau_fraction is the share "
+                        "of points in runs of 5+ bit-identical values at the trace maximum (detector "
+                        "clipping). match_spectrum_ready "
+                        "is True when the spectrum has enough points and dynamic range for shape matching "
+                        "to mean something (match_spectrum resamples uneven grids itself); a flat or very "
+                        "spiky spectrum still ranks, but its "
+                        "correlations are not trustworthy. Verdict 'clean' means no problem fired."),
+    }
+
+
 TOOLS = {
     "get_current_filter_spec": get_current_filter_spec,
     "find_polymers": find_polymers,
@@ -1919,6 +2043,7 @@ TOOLS = {
     "band_feasibility": band_feasibility,
     "layer_swap": layer_swap,
     "match_spectrum": match_spectrum,
+    "spectrum_qa": spectrum_qa,
 }
 
 

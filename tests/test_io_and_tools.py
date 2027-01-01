@@ -92,7 +92,8 @@ def test_tools_are_json_serialisable():
                                          stop_bands_um=[[3.35, 3.55]]),
                 tools.band_feasibility(pass_bands_um=[[0.4, 1.0]], stop_bands_um=[[3.35, 3.55]]),
                 tools.layer_swap(["SYN-LP1", "SYN-SP1"], [1.0, 1.0], **spec),
-                tools.match_spectrum("SYN-LWIR")):
+                tools.match_spectrum("SYN-LWIR"),
+                tools.spectrum_qa("SYN-LWIR")):
         json.dumps(out, allow_nan=False)
 
 
@@ -826,4 +827,55 @@ def test_match_spectrum_demo_and_errors():
     assert clr["correlation"] is None and ids[-1] == "SYN-CLR"  # a flat spectrum has no shape: last
     assert out["best_match"] in ids and out["scored"] == 4
     bad = tools.match_spectrum("NOPE")
+    assert "error" in bad and "did_you_mean" in bad
+
+
+def test_spectrum_qa_metrics(monkeypatch):
+    from ir_filter.engine.models import MeasurementMode, Spectrum
+    from ir_filter.ingest.synthetic import gaussian_bands
+    rng = np.random.default_rng(7)
+    wl = np.linspace(1.0, 10.0, 400)
+    clean = gaussian_bands(wl, [(5.0, 0.6, 1.0)])
+    noisy = clean + rng.normal(0.0, 0.05, len(wl))          # jitter well above the 2% range threshold
+    spiked = clean.copy(); spiked[200] += 1.5               # one cosmic ray
+    clipped = np.zeros_like(clean); clipped[120:280] = 0.5  # a 40%-of-grid saturated plateau
+    lib = Library([
+        Spectrum("Q-CLEAN", "clean", wl, clean, MeasurementMode.transmission, ref_thickness_mm=1.0),
+        Spectrum("Q-NOISY", "noisy", wl, noisy, MeasurementMode.transmission, ref_thickness_mm=1.0),
+        Spectrum("Q-SPIKE", "spiked", wl, spiked, MeasurementMode.transmission, ref_thickness_mm=1.0),
+        Spectrum("Q-CLIP", "clipped", wl, clipped, MeasurementMode.transmission, ref_thickness_mm=1.0),
+    ])
+    fake_base = lambda: lib
+    fake_base.cache_clear = lambda: None
+    monkeypatch.setattr(tools, "_base_library", fake_base)
+    tools.get_library.cache_clear()
+
+    c = tools.spectrum_qa("Q-CLEAN")
+    assert "error" not in c and c["verdict"] == "clean" and not c["problems"]
+    assert c["spike_count"] == 0 and c["n_points"] == 400 and c["spacing_ratio"] == pytest.approx(1.0, abs=0.01)
+    assert c["match_spectrum_ready"] is True and c["feature_count"] >= 1
+
+    n = tools.spectrum_qa("Q-NOISY")
+    assert "noisy" in n["problems"] and n["noise_rms"] > c["noise_rms"]
+    assert n["noise_pct_of_range"] > 2.0
+
+    s = tools.spectrum_qa("Q-SPIKE")
+    assert s["spike_count"] >= 1 and s["worst_spike_dev"] >= 1.4
+
+    p = tools.spectrum_qa("Q-CLIP")
+    assert "flat_plateaus" in p["problems"]
+    # 160-point block, minus the 5-step warm-up of the run detector: 155/400 of the grid.
+    assert p["plateau_fraction"] == pytest.approx(155 / 400, abs=0.005)
+    assert p["advice"]  # every problem comes with plain-English advice
+
+
+def test_spectrum_qa_demo_and_errors():
+    out = tools.spectrum_qa("SYN-LWIR")
+    assert "error" not in out and out["verdict"] in ("clean", "caution")
+    assert out["polymer_id"] == "SYN-LWIR" and out["n_points"] > 0 and out["mode"] == "transmission"
+    assert isinstance(out["problems"], list) and len(out["problems"]) == len(out["advice"])
+    clr = tools.spectrum_qa("SYN-CLR")  # a constant spectrum: flat, nothing to match
+    assert "nearly_flat" in clr["problems"] and clr["match_spectrum_ready"] is False
+    assert clr["absorbance_range"] == pytest.approx(0.0, abs=1e-9)
+    bad = tools.spectrum_qa("NOPE")
     assert "error" in bad and "did_you_mean" in bad

@@ -106,6 +106,9 @@ Rules:
   match_spectrum: it shape-matches the query's absorbance against every other library spectrum -- Pearson
   correlation over the wavelength overlap (invariant to thickness and baseline offset, so an ATR upload can still
   match a calibrated entry) plus top-3 peak agreement -- the identification complement of find_polymers (names).
+- Before trusting an uploaded (or any) spectrum's shape, run spectrum_qa on it: deterministic quality metrics
+  (noise, single-point spikes, clipped plateaus, uneven sampling, flatness) with a clean/caution verdict, plain-English
+  advice, and match_spectrum_ready saying whether shape matching has anything to work with. QC first, identify second.
 - Label each result's confidence: 'calibrated_transmission' vs 'relative_proxy' (ATR/uncalibrated: ranking only).
 - Close with caveats: haze/scattering, thermal limits, additive variability, and verify on a spectrometer."""
 
@@ -341,6 +344,10 @@ _MATCH_PROPS = {
                        "description": "Peak-match tolerance in microns for the top-3 feature agreement "
                                       "count. Default 0.1"},
 }
+_SPECTRUM_QA_PROPS = {
+    "polymer_id": {"type": "string",
+                   "description": "The spectrum to QC: a USER-* upload, or any library material id"},
+}
 
 
 def _fn(name: str, desc: str, props: dict, required: list[str]) -> dict:
@@ -462,6 +469,12 @@ TOOL_SCHEMAS = [
           "feature_tol_um. Answers 'what is this plastic?' -- the identification complement of find_polymers "
           "(name match); the query's own id is excluded.",
           _MATCH_PROPS, ["polymer_id"]),
+     _fn("spectrum_qa", "Is this spectrum clean enough to trust? Deterministic quality metrics on any "
+          "stored spectrum: sampling evenness, high-frequency noise (second-difference RMS), single-point "
+          "spikes (deviation from a rolling median), flat plateaus (detector clipping), baseline, dynamic "
+          "range and feature count -- a clean/caution verdict with advice, and match_spectrum_ready. The "
+          "quality gate before match_spectrum (or any reading of an upload) relies on it.",
+          _SPECTRUM_QA_PROPS, ["polymer_id"]),
 ]
 
 DEFAULT_MODEL = "qwen/qwen3.5-9b"

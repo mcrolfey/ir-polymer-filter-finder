@@ -271,6 +271,11 @@ class MatchSpectrumIn(BaseModel):
     feature_tol_um: float = 0.1
 
 
+class SpectrumQaIn(BaseModel):
+    """Same flat argument the spectrum_qa tool takes, for the UI / scripts."""
+    polymer_id: str
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -547,6 +552,12 @@ def layer_swap(body: LayerSwapIn):
 def match_spectrum(body: MatchSpectrumIn):
     """Rank the library by absorbance-shape similarity to the query spectrum: Pearson correlation over the wavelength overlap, coverage, and top-3 peak agreement. The query's own id is excluded."""
     return _guard(tools.match_spectrum, body.polymer_id, body.top_k, body.min_coverage, body.feature_tol_um)
+
+
+@app.post("/api/spectrum_qa")
+def spectrum_qa(body: SpectrumQaIn):
+    """Quality-check any stored spectrum: noise, spikes, clipped plateaus, sampling evenness, flatness -- clean/caution verdict with advice and match_spectrum_ready."""
+    return _guard(tools.spectrum_qa, body.polymer_id)
 
 
 @app.post("/chat")
